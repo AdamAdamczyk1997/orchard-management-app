@@ -40,32 +40,31 @@ deactivates a tree.
 
 ## Product Decisions
 
-- [ ] Decide whether first update release is `update_existing` only, or whether
+- [x] Decide whether first update release is `update_existing` only, or whether
   it also includes `deactivate_existing`.
-- [ ] Decide whether `create_new` rows stay in `NASADZENIA` or whether the new
+- [x] Decide whether `create_new` rows stay in `NASADZENIA` or whether the new
   mode uses one unified action sheet.
-- [ ] Decide whether a changed blank cell means "clear field" or "leave field
+- [x] Decide whether a changed blank cell means "clear field" or "leave field
   unchanged".
-- [ ] Decide which fields are editable in the first update release:
+- [x] Decide which fields are editable in the first update release:
   variety/species, condition, rootstock, planted date/year, notes,
   location_verified.
-- [ ] Decide whether row/position can be edited, or whether moving a tree is a
+- [x] Decide whether row/position can be edited, or whether moving a tree is a
   separate later feature.
-- [ ] Decide whether managers can confirm update imports, or whether confirm
+- [x] Decide whether managers can confirm update imports, or whether confirm
   remains owner/super_admin only.
-- [ ] Decide how much stale-data protection is required before confirm:
+- [x] Decide how much stale-data protection is required before confirm:
   `tree_id` only, or `tree_id` plus `tree_updated_at`.
 
 ## Phase 0 - Acceptance And Contract Design
 
-- [ ] Write example workbook scenarios before code:
+- [x] Write example workbook scenarios before code:
   no-op row, simple condition update, variety update, notes update, stale row,
   missing tree, cross-plot tree, attempted location conflict.
-- [ ] Add one canonical fixture for update import in
-  `tests/fixtures/tree-inventory-import/`.
-- [ ] Draft `tree_inventory_v2` worksheet columns and required metadata.
+- [x] Add one canonical fixture draft for update import in active docs.
+- [x] Draft `tree_inventory_v2` worksheet columns and required metadata.
 - [ ] Keep `tree_inventory_v1` as default download/upload path.
-- [ ] Define final report fields: updated count, no-op count, skipped count,
+- [x] Define final report fields: updated count, no-op count, skipped count,
   blocked count, stale count and deactivated count if supported.
 
 ## Phase 1 - Template Generation
