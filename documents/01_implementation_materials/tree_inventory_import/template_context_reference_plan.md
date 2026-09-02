@@ -1,6 +1,6 @@
 # Tree inventory template context reference plan
 
-Status: Phase 1 code complete; pending manual download/open check.
+Status: Phase 2 complete; reference sheets accepted in manual download/open checks.
 Created: 2026-09-02.
 
 ## Purpose
@@ -57,23 +57,23 @@ Goal: add a visible non-import worksheet, tentatively `OBECNE_NASADZENIA`.
 - [x] Add generator unit coverage for empty plot and plot with existing trees.
 - [x] Add route/unit coverage that the sheet data source includes only active
   trees from the selected active orchard/plot.
-- [ ] Add an E2E/manual check by downloading a template for `Kwatera Polnocna`
+- [x] Add an E2E/manual check by downloading a template for `Kwatera Polnocna`
   and confirming existing baseline plantings are visible.
 
 ## Phase 2 - Free Ranges Reference
 
 Goal: help users see where they can safely add trees.
 
-- [ ] Decide whether free ranges should live in the same
+- [x] Decide whether free ranges should live in the same
   `OBECNE_NASADZENIA` sheet or a separate `WOLNE_ZAKRESY` sheet.
-- [ ] Use plot row defaults and/or PVO inferred positions to calculate likely
+- [x] Use plot row defaults and/or PVO inferred positions to calculate likely
   empty positions.
-- [ ] Show row-level free ranges such as `row 1, positions 21-30`.
-- [ ] Mark calculation limitations clearly when a plot has no reliable row
+- [x] Show row-level free ranges such as `row 1, positions 21-30`.
+- [x] Mark calculation limitations clearly when a plot has no reliable row
   length/default position count.
-- [ ] Add tests for full row occupied, empty row, gaps inside a row and mixed
+- [x] Add tests for full row occupied, empty row, gaps inside a row and mixed
   section labels.
-- [ ] Confirm the generated sheet stays lightweight for larger row plots.
+- [x] Confirm the generated sheet stays lightweight for larger row plots.
 
 ## Future Scope - Snapshot Or Update Import
 
@@ -96,6 +96,15 @@ For Phase 1:
 - [x] `pnpm exec vitest run tests/unit/tree-inventory-template-generator.spec.ts`
 - [x] `pnpm exec vitest run tests/integration/tree-inventory-upload.spec.ts`
 - [x] `pnpm test:e2e -- tests/e2e/tree-inventory-import.spec.ts`
-- [ ] manual download/open of template for a plot with existing trees
+- [x] manual download/open of template for a plot with existing trees
 
 For Phase 2, add focused free-range unit tests before broad E2E.
+
+For Phase 2:
+
+- [x] `pnpm typecheck`
+- [x] `pnpm lint`
+- [x] `pnpm exec vitest run tests/unit/tree-inventory-template-generator.spec.ts tests/unit/tree-inventory-template-route.spec.ts tests/unit/tree-inventory-parser.spec.ts`
+- [x] `pnpm test:e2e -- tests/e2e/tree-inventory-import.spec.ts`
+- [x] manual download/open of template for a plot with existing trees and row
+  defaults

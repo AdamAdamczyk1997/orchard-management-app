@@ -42,6 +42,8 @@ export type TreeInventoryTemplatePlot = {
   code?: string | null;
   status?: PlotStatus;
   layout_type: PlotLayoutType;
+  default_row_count?: number | null;
+  default_trees_per_row?: number | null;
 };
 
 export type TreeInventoryTemplateVariety = {
@@ -83,6 +85,8 @@ export const TREE_INVENTORY_TEMPLATE_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" as const;
 export const TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME =
   "OBECNE_NASADZENIA" as const;
+export const TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME =
+  "WOLNE_ZAKRESY" as const;
 
 const TEMPLATE_PROTECTION_PASSWORD = "tree_inventory_v1";
 const SEGMENT_TEMPLATE_ROWS =
@@ -219,6 +223,50 @@ const existingPlantingReferenceLabels = {
   notes: "Uwagi / kontekst",
 } satisfies Record<ExistingPlantingReferenceField, string>;
 
+const freeRangeReferenceFields = [
+  "row_number",
+  "from_position",
+  "to_position",
+  "free_positions_count",
+  "section_context",
+  "occupied_positions_count",
+  "notes",
+] as const;
+
+type FreeRangeReferenceField = (typeof freeRangeReferenceFields)[number];
+
+type FreeRangeReferenceRow = {
+  row_number: number | null;
+  from_position: number | null;
+  to_position: number | null;
+  free_positions_count: number | null;
+  section_context: string | null;
+  occupied_positions_count: number | null;
+  notes: string;
+};
+
+const freeRangeReferenceWidths = {
+  row_number: 10,
+  from_position: 14,
+  to_position: 14,
+  free_positions_count: 16,
+  section_context: 24,
+  occupied_positions_count: 18,
+  notes: 58,
+} satisfies Record<FreeRangeReferenceField, number>;
+
+const freeRangeReferenceLabels = {
+  row_number: "Rzad",
+  from_position: "Od pozycji",
+  to_position: "Do pozycji",
+  free_positions_count: "Wolnych miejsc",
+  section_context: "Kontekst sekcji",
+  occupied_positions_count: "Zajetych pozycji",
+  notes: "Uwagi",
+} satisfies Record<FreeRangeReferenceField, string>;
+
+const FREE_RANGE_REFERENCE_ROW_LIMIT = 1_000;
+
 const segmentHumanLabels = {
   segment_key: "Segment",
   plot_code: "Dzialka",
@@ -331,6 +379,7 @@ export async function generateTreeInventoryTemplateWorkbook(
   const worksheets = createWorksheets(workbook);
   buildInstructionSheet(worksheets.instruction);
   buildExistingPlantingsSheet(worksheets.existingPlantings, input);
+  buildFreeRangesSheet(worksheets.freeRanges, input);
   buildMetadataSheet(worksheets.metadata, input);
   const dictionaryRanges = buildDictionarySheet(worksheets.dictionaries, input);
   buildSegmentsSheet(worksheets.segments, input, dictionaryRanges);
@@ -349,6 +398,10 @@ export async function generateTreeInventoryTemplateWorkbook(
     selectUnlockedCells: true,
   });
   await worksheets.existingPlantings.protect(TEMPLATE_PROTECTION_PASSWORD, {
+    selectLockedCells: true,
+    selectUnlockedCells: false,
+  });
+  await worksheets.freeRanges.protect(TEMPLATE_PROTECTION_PASSWORD, {
     selectLockedCells: true,
     selectUnlockedCells: false,
   });
@@ -434,6 +487,9 @@ function createWorksheets(workbook: ExcelJS.Workbook) {
   const existingPlantings = workbook.addWorksheet(
     TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
   );
+  const freeRanges = workbook.addWorksheet(
+    TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
+  );
   const metadata = workbook.addWorksheet("METADANE", { state: "hidden" });
   const segments = workbook.addWorksheet("NASADZENIA");
   const exceptions = workbook.addWorksheet("WYJATKI");
@@ -456,6 +512,7 @@ function createWorksheets(workbook: ExcelJS.Workbook) {
   return {
     instruction,
     existingPlantings,
+    freeRanges,
     metadata,
     segments,
     exceptions,
@@ -585,6 +642,89 @@ function buildExistingPlantingsSheet(
 
   worksheet.getRow(1).height = 24;
   worksheet.getRow(2).height = 34;
+  worksheet.getRow(3).height = 34;
+  worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).height = 34;
+  worksheet.views = [
+    { state: "frozen", ySplit: TREE_INVENTORY_HUMAN_HEADER_ROW },
+  ];
+  worksheet.autoFilter = {
+    from: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: 1,
+    },
+    to: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: lastColumnNumber,
+    },
+  };
+}
+
+function buildFreeRangesSheet(
+  worksheet: ExcelJS.Worksheet,
+  input: GenerateTreeInventoryTemplateInput,
+) {
+  const lastColumnNumber = freeRangeReferenceFields.length;
+  worksheet.columns = freeRangeReferenceFields.map((field) => ({
+    key: field,
+    width: freeRangeReferenceWidths[field],
+  }));
+
+  worksheet.mergeCells(1, 1, 1, lastColumnNumber);
+  worksheet.mergeCells(2, 1, 2, lastColumnNumber);
+  worksheet.mergeCells(3, 1, 3, lastColumnNumber);
+
+  const titleCell = worksheet.getCell(1, 1);
+  titleCell.value = "WOLNE_ZAKRESY - potencjalne wolne miejsca";
+  titleCell.font = { bold: true, size: 14 };
+  titleCell.fill = solidFill(INPUT_SHEET_TITLE_FILL);
+  titleCell.alignment = { wrapText: true, vertical: "middle" };
+
+  const contextCell = worksheet.getCell(2, 1);
+  contextCell.value = `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Wyliczenie bazuje na domyslnej liczbie rzedow i drzew w rzedzie oraz obecnych aktywnych drzewach.`;
+  contextCell.fill = solidFill(INPUT_SHEET_HELP_FILL);
+  contextCell.alignment = { wrapText: true, vertical: "top" };
+
+  const noticeCell = worksheet.getCell(3, 1);
+  noticeCell.value =
+    "To jest arkusz pomocniczy. Import ignoruje jego zawartosc i nadal sprawdza konflikty w bazie podczas uploadu.";
+  noticeCell.fill = solidFill(INPUT_SHEET_HELP_FILL);
+  noticeCell.alignment = { wrapText: true, vertical: "top" };
+
+  freeRangeReferenceFields.forEach((field, index) => {
+    const cell = worksheet.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, index + 1);
+    cell.value = freeRangeReferenceLabels[field];
+    cell.font = { bold: true, color: { argb: INPUT_SHEET_HEADER_FONT } };
+    cell.fill = solidFill(INPUT_SHEET_HEADER_FILL);
+    cell.alignment = { wrapText: true, vertical: "middle" };
+    cell.border = thinBorder();
+  });
+
+  const freeRanges = buildFreeRangeReferenceRows(input);
+
+  if (freeRanges.message) {
+    worksheet.mergeCells(
+      TREE_INVENTORY_FIRST_INPUT_ROW,
+      1,
+      TREE_INVENTORY_FIRST_INPUT_ROW,
+      lastColumnNumber,
+    );
+    const messageCell = worksheet.getCell(TREE_INVENTORY_FIRST_INPUT_ROW, 1);
+    messageCell.value = freeRanges.message;
+    messageCell.font = { italic: true };
+    messageCell.alignment = { wrapText: true, vertical: "middle" };
+    messageCell.border = thinBorder();
+  } else {
+    freeRanges.rows.forEach((referenceRow) => {
+      const row = worksheet.addRow(referenceRow);
+      row.eachCell((cell) => {
+        cell.alignment = { wrapText: true, vertical: "top" };
+        cell.border = thinBorder();
+      });
+    });
+  }
+
+  worksheet.getRow(1).height = 24;
+  worksheet.getRow(2).height = 40;
   worksheet.getRow(3).height = 34;
   worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).height = 34;
   worksheet.views = [
@@ -1067,6 +1207,250 @@ function buildExistingPlantingReferenceRows(
     .map(buildUnpositionedExistingTreeReferenceRow);
 
   return [...groupedRows, ...unpositionedRows];
+}
+
+function buildFreeRangeReferenceRows(input: GenerateTreeInventoryTemplateInput):
+  | { rows: FreeRangeReferenceRow[]; message: null }
+  | { rows: []; message: string } {
+  const rowCount = getPositiveInteger(input.plot.default_row_count);
+  const treesPerRow = getPositiveInteger(input.plot.default_trees_per_row);
+
+  if (rowCount == null || treesPerRow == null) {
+    return {
+      rows: [],
+      message:
+        "Nie mozna wyliczyc wolnych zakresow: uzupelnij w ustawieniach dzialki liczbe rzedow i liczbe drzew w rzedzie.",
+    };
+  }
+
+  const rows: FreeRangeReferenceRow[] = [];
+  const positionedTreesByRow = new Map<number, PositionedExistingTree[]>();
+  const rowNumbersOutsideDefaults = new Set<number>();
+  const activePositionedTrees = (input.existing_trees ?? [])
+    .filter(isActiveExistingTree)
+    .filter(isPositionedExistingTree);
+
+  for (const tree of activePositionedTrees) {
+    if (tree.row_number > rowCount) {
+      rowNumbersOutsideDefaults.add(tree.row_number);
+      continue;
+    }
+
+    const rowTrees = positionedTreesByRow.get(tree.row_number) ?? [];
+    rowTrees.push(tree);
+    positionedTreesByRow.set(tree.row_number, rowTrees);
+  }
+
+  let truncated = false;
+  const appendRow = (row: FreeRangeReferenceRow) => {
+    if (rows.length >= FREE_RANGE_REFERENCE_ROW_LIMIT) {
+      truncated = true;
+      return false;
+    }
+
+    rows.push(row);
+    return true;
+  };
+
+  for (let rowNumber = 1; rowNumber <= rowCount; rowNumber += 1) {
+    const rowTrees = positionedTreesByRow.get(rowNumber) ?? [];
+    const occupiedPositions = uniqueSortedNumbers(
+      rowTrees
+        .map((tree) => tree.position_in_row)
+        .filter((position) => position <= treesPerRow),
+    );
+    const positionsOutsideDefaultRange = uniqueSortedNumbers(
+      rowTrees
+        .map((tree) => tree.position_in_row)
+        .filter((position) => position > treesPerRow),
+    );
+    const freeRanges = buildContiguousFreeRanges(
+      occupiedPositions,
+      treesPerRow,
+    );
+    const sectionContext = formatReferenceSectionContext(rowTrees);
+    const sharedNotes = buildFreeRangeSharedNotes({
+      occupiedPositions,
+      positionsOutsideDefaultRange,
+      treesPerRow,
+    });
+
+    if (freeRanges.length === 0) {
+      if (
+        !appendRow({
+          row_number: rowNumber,
+          from_position: null,
+          to_position: null,
+          free_positions_count: 0,
+          section_context: sectionContext,
+          occupied_positions_count: occupiedPositions.length,
+          notes: joinReferenceNotes([
+            "Brak wolnych pozycji w domyslnym zakresie.",
+            ...sharedNotes,
+          ]),
+        })
+      ) {
+        break;
+      }
+
+      continue;
+    }
+
+    for (const range of freeRanges) {
+      if (
+        !appendRow({
+          row_number: rowNumber,
+          from_position: range.from_position,
+          to_position: range.to_position,
+          free_positions_count: range.to_position - range.from_position + 1,
+          section_context: sectionContext,
+          occupied_positions_count: occupiedPositions.length,
+          notes: joinReferenceNotes([
+            occupiedPositions.length === 0 &&
+            range.from_position === 1 &&
+            range.to_position === treesPerRow
+              ? "Caly domyslny rzad jest pusty."
+              : "Potencjalnie wolny zakres.",
+            ...sharedNotes,
+          ]),
+        })
+      ) {
+        break;
+      }
+    }
+
+    if (truncated) {
+      break;
+    }
+  }
+
+  const rowOutsideDefaultsNote = formatRowsOutsideDefaultsNote(
+    rowNumbersOutsideDefaults,
+  );
+
+  if (rowOutsideDefaultsNote) {
+    appendRow({
+      row_number: null,
+      from_position: null,
+      to_position: null,
+      free_positions_count: null,
+      section_context: null,
+      occupied_positions_count: null,
+      notes: rowOutsideDefaultsNote,
+    });
+  }
+
+  if (truncated) {
+    rows.push({
+      row_number: null,
+      from_position: null,
+      to_position: null,
+      free_positions_count: null,
+      section_context: null,
+      occupied_positions_count: null,
+      notes: `Lista zostala ucieta po ${FREE_RANGE_REFERENCE_ROW_LIMIT} wierszach, aby szablon pozostal lekki.`,
+    });
+  }
+
+  return { rows, message: null };
+}
+
+function getPositiveInteger(value: number | null | undefined) {
+  return Number.isInteger(value) && (value ?? 0) > 0 ? value ?? null : null;
+}
+
+function uniqueSortedNumbers(values: readonly number[]) {
+  return [...new Set(values)].sort((first, second) => first - second);
+}
+
+function buildContiguousFreeRanges(
+  occupiedPositions: readonly number[],
+  treesPerRow: number,
+) {
+  const ranges: Array<{ from_position: number; to_position: number }> = [];
+  let rangeStart = 1;
+
+  for (const position of occupiedPositions) {
+    if (position > treesPerRow) {
+      break;
+    }
+
+    if (position > rangeStart) {
+      ranges.push({
+        from_position: rangeStart,
+        to_position: position - 1,
+      });
+    }
+
+    rangeStart = Math.max(rangeStart, position + 1);
+  }
+
+  if (rangeStart <= treesPerRow) {
+    ranges.push({
+      from_position: rangeStart,
+      to_position: treesPerRow,
+    });
+  }
+
+  return ranges;
+}
+
+function buildFreeRangeSharedNotes(input: {
+  occupiedPositions: readonly number[];
+  positionsOutsideDefaultRange: readonly number[];
+  treesPerRow: number;
+}) {
+  const notes: string[] = [
+    "Import nadal sprawdzi konflikty podczas uploadu.",
+  ];
+
+  if (input.positionsOutsideDefaultRange.length > 0) {
+    notes.push(
+      `W tym rzedzie sa aktywne drzewa poza domyslnym zakresem 1-${input.treesPerRow}: ${formatLimitedNumberList(input.positionsOutsideDefaultRange)}.`,
+    );
+  }
+
+  return notes;
+}
+
+function formatReferenceSectionContext(
+  trees: readonly TreeInventoryTemplateExistingTree[],
+) {
+  if (trees.length === 0) {
+    return null;
+  }
+
+  const sections = [
+    ...new Set(
+      trees.map((tree) => normalizeOptionalText(tree.section_name) ?? "Bez sekcji"),
+    ),
+  ].sort(compareStrings);
+
+  if (sections.length <= 3) {
+    return sections.join(", ");
+  }
+
+  return `${sections.slice(0, 3).join(", ")}; +${sections.length - 3} wiecej`;
+}
+
+function formatRowsOutsideDefaultsNote(rowNumbers: ReadonlySet<number>) {
+  if (rowNumbers.size === 0) {
+    return null;
+  }
+
+  return `Istnieja aktywne drzewa poza domyslna liczba rzedow: ${formatLimitedNumberList([...rowNumbers].sort((first, second) => first - second))}.`;
+}
+
+function formatLimitedNumberList(values: readonly number[]) {
+  const visibleValues = values.slice(0, 10);
+  const hiddenCount = values.length - visibleValues.length;
+  const suffix = hiddenCount > 0 ? `, +${hiddenCount} wiecej` : "";
+
+  return `${visibleValues.join(", ")}${suffix}`;
+}
+
+function joinReferenceNotes(values: readonly string[]) {
+  return values.filter((value) => value.length > 0).join(" ");
 }
 
 function isActiveExistingTree(tree: TreeInventoryTemplateExistingTree) {

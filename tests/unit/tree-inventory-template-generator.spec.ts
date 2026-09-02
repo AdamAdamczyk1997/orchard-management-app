@@ -10,6 +10,7 @@ import {
 } from "@/lib/tree-inventory-import/contracts";
 import {
   TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+  TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
   buildTreeInventoryTemplateFileName,
   generateTreeInventoryTemplateBuffer,
   generateTreeInventoryTemplateWorkbook,
@@ -35,6 +36,8 @@ function buildInput(
       code: "SAD-01",
       status: "active",
       layout_type: "rows",
+      default_row_count: 2,
+      default_trees_per_row: 5,
     },
     varieties: overrides.varieties ?? [
       {
@@ -124,6 +127,7 @@ describe("tree inventory template generator", () => {
     expect(workbook.worksheets.map((worksheet) => worksheet.name)).toEqual([
       "INSTRUKCJA",
       TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+      TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
       "METADANE",
       "NASADZENIA",
       "WYJATKI",
@@ -290,6 +294,45 @@ describe("tree inventory template generator", () => {
     expect(readSheetProtection(reference)).toBeDefined();
   });
 
+  it("adds a visible protected reference sheet for free ranges", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(buildInput()),
+    );
+    const freeRanges = workbook.getWorksheet(
+      TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
+    );
+
+    expect(freeRanges?.state).toBe("visible");
+    expect(freeRanges?.getCell("A1").value).toBe(
+      "WOLNE_ZAKRESY - potencjalne wolne miejsca",
+    );
+    expect(freeRanges?.getCell("A3").value).toContain(
+      "Import ignoruje jego zawartosc",
+    );
+    expect(freeRanges?.getCell("A4").value).toBe("Rzad");
+    expect(freeRanges?.getRow(5).values).toEqual([
+      undefined,
+      1,
+      1,
+      5,
+      5,
+      undefined,
+      0,
+      "Caly domyslny rzad jest pusty. Import nadal sprawdzi konflikty podczas uploadu.",
+    ]);
+    expect(freeRanges?.getRow(6).values).toEqual([
+      undefined,
+      2,
+      1,
+      5,
+      5,
+      undefined,
+      0,
+      "Caly domyslny rzad jest pusty. Import nadal sprawdzi konflikty podczas uploadu.",
+    ]);
+    expect(readSheetProtection(freeRanges)).toBeDefined();
+  });
+
   it("groups active existing plantings into readable adjacent ranges", async () => {
     const workbook = await loadWorkbook(
       await generateTreeInventoryTemplateBuffer(
@@ -385,6 +428,167 @@ describe("tree inventory template generator", () => {
       "Brak numeru rzedu lub pozycji; Wymaga uzupelnienia lokalizacji",
     ]);
     expect(reference?.rowCount).toBe(7);
+  });
+
+  it("calculates free gaps while marking full rows and ignoring inactive trees", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(
+        buildInput({
+          plot: {
+            id: PLOT_ID,
+            orchard_id: ORCHARD_ID,
+            name: "Kwatera 1",
+            code: "SAD-01",
+            status: "active",
+            layout_type: "rows",
+            default_row_count: 3,
+            default_trees_per_row: 5,
+          },
+          existing_trees: [
+            buildExistingTree({ id: "row-1-pos-1", row_number: 1, position_in_row: 1 }),
+            buildExistingTree({ id: "row-1-pos-3", row_number: 1, position_in_row: 3 }),
+            buildExistingTree({ id: "row-1-pos-5", row_number: 1, position_in_row: 5 }),
+            buildExistingTree({
+              id: "row-1-pos-2-inactive",
+              row_number: 1,
+              position_in_row: 2,
+              is_active: false,
+            }),
+            buildExistingTree({
+              id: "row-2-pos-1",
+              row_number: 2,
+              position_in_row: 1,
+              section_name: "B",
+            }),
+            buildExistingTree({
+              id: "row-2-pos-2",
+              row_number: 2,
+              position_in_row: 2,
+              section_name: "C",
+            }),
+            buildExistingTree({ id: "row-2-pos-3", row_number: 2, position_in_row: 3 }),
+            buildExistingTree({ id: "row-2-pos-4", row_number: 2, position_in_row: 4 }),
+            buildExistingTree({ id: "row-2-pos-5", row_number: 2, position_in_row: 5 }),
+            buildExistingTree({
+              id: "row-2-pos-6",
+              row_number: 2,
+              position_in_row: 6,
+            }),
+            buildExistingTree({
+              id: "row-4-pos-1",
+              row_number: 4,
+              position_in_row: 1,
+            }),
+          ],
+        }),
+      ),
+    );
+    const freeRanges = workbook.getWorksheet(
+      TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
+    );
+
+    expect(freeRanges?.getRow(5).values).toEqual([
+      undefined,
+      1,
+      2,
+      2,
+      1,
+      "A",
+      3,
+      "Potencjalnie wolny zakres. Import nadal sprawdzi konflikty podczas uploadu.",
+    ]);
+    expect(freeRanges?.getRow(6).values).toEqual([
+      undefined,
+      1,
+      4,
+      4,
+      1,
+      "A",
+      3,
+      "Potencjalnie wolny zakres. Import nadal sprawdzi konflikty podczas uploadu.",
+    ]);
+    expect(freeRanges?.getRow(7).values).toEqual([
+      undefined,
+      2,
+      undefined,
+      undefined,
+      0,
+      "A, B, C",
+      5,
+      "Brak wolnych pozycji w domyslnym zakresie. Import nadal sprawdzi konflikty podczas uploadu. W tym rzedzie sa aktywne drzewa poza domyslnym zakresem 1-5: 6.",
+    ]);
+    expect(freeRanges?.getRow(8).values).toEqual([
+      undefined,
+      3,
+      1,
+      5,
+      5,
+      undefined,
+      0,
+      "Caly domyslny rzad jest pusty. Import nadal sprawdzi konflikty podczas uploadu.",
+    ]);
+    expect(freeRanges?.getRow(9).values).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "Istnieja aktywne drzewa poza domyslna liczba rzedow: 4.",
+    ]);
+  });
+
+  it("explains why free ranges cannot be calculated without plot defaults", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(
+        buildInput({
+          plot: {
+            id: PLOT_ID,
+            orchard_id: ORCHARD_ID,
+            name: "Kwatera bez defaultow",
+            code: "NO-DEFAULTS",
+            status: "active",
+            layout_type: "rows",
+            default_row_count: null,
+            default_trees_per_row: null,
+          },
+        }),
+      ),
+    );
+    const freeRanges = workbook.getWorksheet(
+      TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
+    );
+
+    expect(freeRanges?.getCell("A5").value).toBe(
+      "Nie mozna wyliczyc wolnych zakresow: uzupelnij w ustawieniach dzialki liczbe rzedow i liczbe drzew w rzedzie.",
+    );
+  });
+
+  it("limits free range reference rows so large plots keep lightweight templates", async () => {
+    const workbook = await generateTreeInventoryTemplateWorkbook(
+      buildInput({
+        plot: {
+          id: PLOT_ID,
+          orchard_id: ORCHARD_ID,
+          name: "Duza kwatera",
+          code: "BIG",
+          status: "active",
+          layout_type: "rows",
+          default_row_count: 1_005,
+          default_trees_per_row: 1,
+        },
+      }),
+    );
+    const freeRanges = workbook.getWorksheet(
+      TREE_INVENTORY_FREE_RANGES_WORKSHEET_NAME,
+    );
+
+    expect(freeRanges?.rowCount).toBe(1_005);
+    expect(freeRanges?.getCell("A1004").value).toBe(1_000);
+    expect(freeRanges?.getCell("G1005").value).toBe(
+      "Lista zostala ucieta po 1000 wierszach, aby szablon pozostal lekki.",
+    );
   });
 
   it("rejects cross-orchard plot, variety or tree input before workbook generation", async () => {

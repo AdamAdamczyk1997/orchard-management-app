@@ -18,8 +18,10 @@ Generated templates keep the technical `tree_inventory_v1` field contract in a
 hidden row 1. User-facing `NASADZENIA` and `WYJATKI` sheets show short Polish
 instructions and human column labels, with editable import rows starting at row
 5. The visible `OBECNE_NASADZENIA` sheet shows current active plantings for the
-selected plot as read-only context and is ignored by import parsing. This keeps
-parser compatibility while avoiding large prefilled sheets.
+selected plot as read-only context and is ignored by import parsing. The
+visible `WOLNE_ZAKRESY` sheet uses plot row defaults plus active trees to show
+potential free row/position ranges when the plot has enough layout metadata.
+This keeps parser compatibility while avoiding large prefilled sheets.
 
 ## Active Maintenance Docs
 

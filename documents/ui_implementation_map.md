@@ -778,7 +778,9 @@ for one active-orchard `rows` plot. The template keeps parser field names in a
 hidden technical row, starts user input at row 5, hides technical columns and
 keeps metadata/dictionaries protected. It also includes a visible protected
 `OBECNE_NASADZENIA` reference sheet with active existing trees for the selected
-plot; parser/import ignores that sheet.
+plot and a visible protected `WOLNE_ZAKRESY` sheet with potential free
+row/position ranges when plot row defaults are available; parser/import ignores
+both reference sheets.
 
 Main components: none; route handler returns an XLSX attachment.
 

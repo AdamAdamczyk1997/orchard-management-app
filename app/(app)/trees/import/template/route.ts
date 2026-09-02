@@ -99,6 +99,8 @@ export async function GET(request: NextRequest) {
       code: plot.code,
       status: plot.status,
       layout_type: plot.layout_type,
+      default_row_count: plot.default_row_count,
+      default_trees_per_row: plot.default_trees_per_row,
     },
     varieties,
     existing_trees: existingTrees.filter(

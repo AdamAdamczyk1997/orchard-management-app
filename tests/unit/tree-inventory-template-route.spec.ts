@@ -63,6 +63,8 @@ describe("tree inventory template download route", () => {
       code: "MAIN-N",
       status: "active",
       layout_type: "rows",
+      default_row_count: 8,
+      default_trees_per_row: 180,
     });
     listVarietiesForOrchardMock.mockResolvedValue([
       {
@@ -137,6 +139,10 @@ describe("tree inventory template download route", () => {
     );
     expect(generateTreeInventoryTemplateBufferMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        plot: expect.objectContaining({
+          default_row_count: 8,
+          default_trees_per_row: 180,
+        }),
         existing_trees: [
           expect.objectContaining({
             id: "tree-active",
