@@ -33,9 +33,6 @@ Use these files for future maintenance, support and scoped follow-up work:
   refactoring parser, normalizer, preview, resolution or confirm.
 - [phase_10_release_readiness.md](./phase_10_release_readiness.md) - user
   workflow, support/troubleshooting, rollback/recovery and manual QA checklist.
-- [full_cycle_e2e_acceptance_plan.md](./full_cycle_e2e_acceptance_plan.md) -
-  active checklist for the fresh orchard -> XLSX import -> final report browser
-  acceptance story.
 - [future_snapshot_update_import_plan.md](./future_snapshot_update_import_plan.md) -
   proposed plan for a separate future Excel flow that can update existing trees
   without weakening the create-only `tree_inventory_v1` import.
@@ -54,6 +51,8 @@ completion evidence are archived under
 [documents/archive/tree_inventory_import](../../archive/tree_inventory_import).
 The completed template reference-sheet tracker is archived there as
 `22-template-context-reference-plan-completion.md`.
+The completed full-cycle E2E acceptance tracker is archived there as
+`23-full-cycle-e2e-acceptance-plan-completion.md`.
 
 Treat those archived files as decision history, not as current source of truth.
 When an archived file disagrees with current code, tests or the active docs in

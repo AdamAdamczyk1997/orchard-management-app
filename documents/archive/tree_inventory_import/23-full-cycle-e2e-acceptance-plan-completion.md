@@ -1,6 +1,6 @@
 # Tree Inventory full-cycle E2E acceptance plan
 
-Status: implemented and verified; keep as closeout checklist until archived.
+Status: complete; archived as full-cycle E2E acceptance evidence.
 Created: 2026-08-15.
 Last updated: 2026-08-15.
 
