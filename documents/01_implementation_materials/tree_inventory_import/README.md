@@ -39,6 +39,9 @@ Use these files for future maintenance, support and scoped follow-up work:
 - [template_context_reference_plan.md](./template_context_reference_plan.md) -
   proposed follow-up for adding current plantings and future free-range context
   to generated templates without changing `incremental_create` behavior.
+- [future_snapshot_update_import_plan.md](./future_snapshot_update_import_plan.md) -
+  proposed plan for a separate future Excel flow that can update existing trees
+  without weakening the create-only `tree_inventory_v1` import.
 - [mvp_import_support_notes.md](./mvp_import_support_notes.md) - support policy
   for the 1k MVP limit and split-import guidance.
 - [future_5k_import_hardening_plan.md](./future_5k_import_hardening_plan.md) -

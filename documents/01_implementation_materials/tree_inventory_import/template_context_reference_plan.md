@@ -77,14 +77,15 @@ Goal: help users see where they can safely add trees.
 
 ## Future Scope - Snapshot Or Update Import
 
-This is intentionally separate from the reference-sheet work.
+This is intentionally separate from the reference-sheet work. Detailed tracker:
+`future_snapshot_update_import_plan.md`.
 
-- [ ] Design a future mode where the workbook can represent existing trees as
+- [x] Design a future mode where the workbook can represent existing trees as
   editable records.
-- [ ] Add stable `tree_id`/action columns only in that future mode.
-- [ ] Define actions such as `no_change`, `update_existing`,
+- [x] Add stable `tree_id`/action columns only in that future mode.
+- [x] Define actions such as `no_change`, `update_existing`,
   `deactivate_existing` and `create_new`.
-- [ ] Add stricter conflict, rollback and audit behavior before enabling this
+- [x] Add stricter conflict, rollback and audit behavior before enabling this
   mode.
 
 ## Verification Gate
