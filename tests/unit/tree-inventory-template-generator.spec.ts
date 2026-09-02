@@ -9,10 +9,12 @@ import {
   TREE_INVENTORY_TECHNICAL_HEADER_ROW,
 } from "@/lib/tree-inventory-import/contracts";
 import {
+  TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
   buildTreeInventoryTemplateFileName,
   generateTreeInventoryTemplateBuffer,
   generateTreeInventoryTemplateWorkbook,
   type GenerateTreeInventoryTemplateInput,
+  type TreeInventoryTemplateExistingTree,
 } from "@/lib/tree-inventory-import/template-generator.server";
 
 const ORCHARD_ID = "90000000-0000-4000-8000-000000000001";
@@ -54,10 +56,41 @@ function buildInput(
         name: "Konferencja",
       },
     ],
+    existing_trees: overrides.existing_trees ?? [],
     generated_at: overrides.generated_at ?? "2026-08-08T18:00:00.000Z",
     generated_by_profile_id:
       overrides.generated_by_profile_id ??
       "95000000-0000-4000-8000-000000000005",
+  };
+}
+
+function buildExistingTree(
+  overrides: Partial<TreeInventoryTemplateExistingTree> = {},
+): TreeInventoryTemplateExistingTree {
+  return {
+    id: overrides.id ?? "tree-1",
+    orchard_id: overrides.orchard_id ?? ORCHARD_ID,
+    plot_id: overrides.plot_id ?? PLOT_ID,
+    species: overrides.species ?? "Apple",
+    variety_id: Object.hasOwn(overrides, "variety_id")
+      ? overrides.variety_id
+      : "93000000-0000-4000-8000-000000000001",
+    variety_name: Object.hasOwn(overrides, "variety_name")
+      ? overrides.variety_name
+      : "Ligol",
+    section_name: overrides.section_name ?? "A",
+    row_number: Object.hasOwn(overrides, "row_number")
+      ? overrides.row_number
+      : 1,
+    position_in_row: Object.hasOwn(overrides, "position_in_row")
+      ? overrides.position_in_row
+      : 1,
+    planted_at: overrides.planted_at ?? "2022-04-01",
+    rootstock: overrides.rootstock ?? "M26",
+    condition_status: overrides.condition_status ?? "good",
+    notes: overrides.notes ?? null,
+    location_verified: overrides.location_verified ?? true,
+    is_active: overrides.is_active ?? true,
   };
 }
 
@@ -88,9 +121,17 @@ describe("tree inventory template generator", () => {
       await generateTreeInventoryTemplateBuffer(buildInput()),
     );
 
-    expect(workbook.worksheets.map((worksheet) => worksheet.name)).toEqual(
-      TREE_INVENTORY_REQUIRED_WORKSHEETS,
-    );
+    expect(workbook.worksheets.map((worksheet) => worksheet.name)).toEqual([
+      "INSTRUKCJA",
+      TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+      "METADANE",
+      "NASADZENIA",
+      "WYJATKI",
+      "SLOWNIKI",
+    ]);
+    TREE_INVENTORY_REQUIRED_WORKSHEETS.forEach((worksheetName) => {
+      expect(workbook.getWorksheet(worksheetName)).toBeDefined();
+    });
 
     const metadata = workbook.getWorksheet("METADANE");
     const metadataRows = new Map<string, unknown>();
@@ -227,7 +268,126 @@ describe("tree inventory template generator", () => {
     expect(readSheetProtection(exceptions)).toBeUndefined();
   });
 
-  it("rejects cross-orchard plot or variety input before workbook generation", async () => {
+  it("adds a visible protected reference sheet for existing plantings", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(buildInput()),
+    );
+    const reference = workbook.getWorksheet(
+      TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+    );
+
+    expect(reference?.state).toBe("visible");
+    expect(reference?.getCell("A1").value).toBe(
+      "OBECNE_NASADZENIA - podglad obecnych drzew",
+    );
+    expect(reference?.getCell("A3").value).toContain(
+      "Import ignoruje jego zawartosc",
+    );
+    expect(reference?.getCell("B4").value).toBe("Rzad");
+    expect(reference?.getCell("A5").value).toBe(
+      "Brak aktywnych drzew dla tej dzialki.",
+    );
+    expect(readSheetProtection(reference)).toBeDefined();
+  });
+
+  it("groups active existing plantings into readable adjacent ranges", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(
+        buildInput({
+          existing_trees: [
+            buildExistingTree({
+              id: "tree-1",
+              position_in_row: 1,
+              notes: "Pierwszy blok",
+              location_verified: true,
+            }),
+            buildExistingTree({
+              id: "tree-2",
+              position_in_row: 2,
+              notes: "Pierwszy blok",
+              location_verified: false,
+            }),
+            buildExistingTree({
+              id: "tree-3",
+              position_in_row: 3,
+              variety_id: "93000000-0000-4000-8000-000000000002",
+              variety_name: "Szampion",
+            }),
+            buildExistingTree({
+              id: "tree-removed",
+              position_in_row: 4,
+              condition_status: "removed",
+            }),
+            buildExistingTree({
+              id: "tree-inactive",
+              position_in_row: 5,
+              is_active: false,
+            }),
+            buildExistingTree({
+              id: "tree-without-position",
+              row_number: null,
+              position_in_row: null,
+              species: "Pear",
+              variety_id: "93000000-0000-4000-8000-000000000003",
+              variety_name: "Konferencja",
+              notes: "Wymaga uzupelnienia lokalizacji",
+            }),
+          ],
+        }),
+      ),
+    );
+    const reference = workbook.getWorksheet(
+      TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+    );
+
+    expect(reference?.getRow(5).values).toEqual([
+      undefined,
+      "A",
+      1,
+      1,
+      2,
+      2,
+      "Apple",
+      "Ligol",
+      "Dobre (good)",
+      "M26",
+      "2022-04-01",
+      "Mieszana",
+      "Pierwszy blok",
+    ]);
+    expect(reference?.getRow(6).values).toEqual([
+      undefined,
+      "A",
+      1,
+      3,
+      3,
+      1,
+      "Apple",
+      "Szampion",
+      "Dobre (good)",
+      "M26",
+      "2022-04-01",
+      "Sprawdzona",
+    ]);
+    expect(reference?.getRow(7).values).toEqual([
+      undefined,
+      "A",
+      undefined,
+      undefined,
+      undefined,
+      1,
+      "Pear",
+      "Konferencja",
+      "Dobre (good)",
+      "M26",
+      "2022-04-01",
+      "Sprawdzona",
+      "Brak numeru rzedu lub pozycji; Wymaga uzupelnienia lokalizacji",
+    ]);
+    expect(reference?.rowCount).toBe(7);
+  });
+
+  it("rejects cross-orchard plot, variety or tree input before workbook generation", async () => {
     await expect(
       generateTreeInventoryTemplateWorkbook(
         buildInput({
@@ -258,6 +418,34 @@ describe("tree inventory template generator", () => {
       ),
     ).rejects.toMatchObject({
       code: "VARIETY_ORCHARD_MISMATCH",
+    });
+
+    await expect(
+      generateTreeInventoryTemplateWorkbook(
+        buildInput({
+          existing_trees: [
+            buildExistingTree({
+              orchard_id: "other-orchard",
+            }),
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "TREE_ORCHARD_MISMATCH",
+    });
+
+    await expect(
+      generateTreeInventoryTemplateWorkbook(
+        buildInput({
+          existing_trees: [
+            buildExistingTree({
+              plot_id: "other-plot",
+            }),
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "TREE_PLOT_MISMATCH",
     });
   });
 

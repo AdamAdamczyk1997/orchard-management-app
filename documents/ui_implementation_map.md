@@ -776,15 +776,18 @@ Route: `GET /trees/import/template`
 Purpose: Generate and download a human-facing `tree_inventory_v1` XLSX template
 for one active-orchard `rows` plot. The template keeps parser field names in a
 hidden technical row, starts user input at row 5, hides technical columns and
-keeps metadata/dictionaries protected.
+keeps metadata/dictionaries protected. It also includes a visible protected
+`OBECNE_NASADZENIA` reference sheet with active existing trees for the selected
+plot; parser/import ignores that sheet.
 
 Main components: none; route handler returns an XLSX attachment.
 
 Server actions: none.
 
-Database tables: `plots`, `varieties`.
+Database tables: `plots`, `varieties`, `trees`.
 
 Related tests: `tests/unit/tree-inventory-template-generator.spec.ts`,
+`tests/unit/tree-inventory-template-route.spec.ts`,
 `tests/integration/tree-inventory-upload.spec.ts`,
 `tests/e2e/tree-inventory-import.spec.ts`.
 

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { getTreeConditionLabel } from "@/lib/domain/labels";
 import { SPECIES_PRESETS } from "@/lib/domain/species";
 import {
   TREE_INVENTORY_CANONICAL_CONTRACT_VERSION,
@@ -23,7 +24,11 @@ import {
   type TreeInventorySegmentField,
 } from "@/lib/tree-inventory-import/contracts";
 import { TREE_INVENTORY_IMPORT_LIMITS } from "@/lib/tree-inventory-import/limits";
-import type { PlotLayoutType, PlotStatus } from "@/types/contracts";
+import type {
+  PlotLayoutType,
+  PlotStatus,
+  TreeConditionStatus,
+} from "@/types/contracts";
 
 export type TreeInventoryTemplateOrchard = {
   id: string;
@@ -46,10 +51,29 @@ export type TreeInventoryTemplateVariety = {
   name: string;
 };
 
+export type TreeInventoryTemplateExistingTree = {
+  id: string;
+  orchard_id: string;
+  plot_id: string;
+  species: string;
+  variety_id?: string | null;
+  variety_name?: string | null;
+  section_name?: string | null;
+  row_number?: number | null;
+  position_in_row?: number | null;
+  planted_at?: string | null;
+  rootstock?: string | null;
+  condition_status: TreeConditionStatus;
+  notes?: string | null;
+  location_verified?: boolean | null;
+  is_active: boolean;
+};
+
 export type GenerateTreeInventoryTemplateInput = {
   orchard: TreeInventoryTemplateOrchard;
   plot: TreeInventoryTemplatePlot;
   varieties: TreeInventoryTemplateVariety[];
+  existing_trees?: TreeInventoryTemplateExistingTree[];
   generated_at: string;
   generated_by_profile_id: string;
 };
@@ -57,6 +81,8 @@ export type GenerateTreeInventoryTemplateInput = {
 export const TREE_INVENTORY_TEMPLATE_FILE_EXTENSION = "xlsx" as const;
 export const TREE_INVENTORY_TEMPLATE_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" as const;
+export const TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME =
+  "OBECNE_NASADZENIA" as const;
 
 const TEMPLATE_PROTECTION_PASSWORD = "tree_inventory_v1";
 const SEGMENT_TEMPLATE_ROWS =
@@ -129,6 +155,69 @@ const exceptionWidths = {
   location_verified: 12,
   notes: 32,
 } satisfies Record<TreeInventoryExceptionField, number>;
+
+const existingPlantingReferenceFields = [
+  "section_name",
+  "row_number",
+  "from_position",
+  "to_position",
+  "trees_count",
+  "species",
+  "variety_name",
+  "condition_status",
+  "rootstock",
+  "planted_at",
+  "location_verified",
+  "notes",
+] as const;
+
+type ExistingPlantingReferenceField =
+  (typeof existingPlantingReferenceFields)[number];
+
+type ExistingPlantingReferenceRow = {
+  section_name: string | null;
+  row_number: number | null;
+  from_position: number | null;
+  to_position: number | null;
+  trees_count: number;
+  species: string;
+  variety_name: string | null;
+  condition_status: string;
+  rootstock: string | null;
+  planted_at: string | null;
+  location_verified: string | null;
+  notes: string | null;
+};
+
+const existingPlantingReferenceWidths = {
+  section_name: 18,
+  row_number: 10,
+  from_position: 14,
+  to_position: 14,
+  trees_count: 12,
+  species: 18,
+  variety_name: 24,
+  condition_status: 20,
+  rootstock: 18,
+  planted_at: 16,
+  location_verified: 18,
+  notes: 44,
+} satisfies Record<ExistingPlantingReferenceField, number>;
+
+const existingPlantingReferenceLabels = {
+  section_name: "Sekcja",
+  row_number: "Rzad",
+  from_position: "Od pozycji",
+  to_position: "Do pozycji",
+  trees_count: "Liczba drzew",
+  species: "Gatunek",
+  variety_name: "Odmiana",
+  condition_status: "Stan",
+  rootstock: "Podkladka",
+  planted_at: "Data posadzenia",
+  location_verified: "Lokalizacja",
+  notes: "Uwagi / kontekst",
+} satisfies Record<ExistingPlantingReferenceField, string>;
 
 const segmentHumanLabels = {
   segment_key: "Segment",
@@ -204,6 +293,8 @@ const exceptionColumnNumbers = buildColumnNumberMap(
 
 export type TreeInventoryTemplateGenerationErrorCode =
   | "PLOT_ORCHARD_MISMATCH"
+  | "TREE_ORCHARD_MISMATCH"
+  | "TREE_PLOT_MISMATCH"
   | "VARIETY_ORCHARD_MISMATCH"
   | "PLOT_LAYOUT_UNSUPPORTED";
 
@@ -239,6 +330,7 @@ export async function generateTreeInventoryTemplateWorkbook(
 
   const worksheets = createWorksheets(workbook);
   buildInstructionSheet(worksheets.instruction);
+  buildExistingPlantingsSheet(worksheets.existingPlantings, input);
   buildMetadataSheet(worksheets.metadata, input);
   const dictionaryRanges = buildDictionarySheet(worksheets.dictionaries, input);
   buildSegmentsSheet(worksheets.segments, input, dictionaryRanges);
@@ -255,6 +347,10 @@ export async function generateTreeInventoryTemplateWorkbook(
   await worksheets.instruction.protect(TEMPLATE_PROTECTION_PASSWORD, {
     selectLockedCells: true,
     selectUnlockedCells: true,
+  });
+  await worksheets.existingPlantings.protect(TEMPLATE_PROTECTION_PASSWORD, {
+    selectLockedCells: true,
+    selectUnlockedCells: false,
   });
 
   return workbook;
@@ -310,10 +406,34 @@ function assertTemplateInput(input: GenerateTreeInventoryTemplateInput) {
       "Template dictionaries must not include varieties from another orchard.",
     );
   }
+
+  const existingTrees = input.existing_trees ?? [];
+  const foreignTree = existingTrees.find(
+    (tree) => tree.orchard_id !== input.orchard.id,
+  );
+
+  if (foreignTree) {
+    throw new TreeInventoryTemplateGenerationError(
+      "TREE_ORCHARD_MISMATCH",
+      "Template existing-planting context must not include trees from another orchard.",
+    );
+  }
+
+  const otherPlotTree = existingTrees.find((tree) => tree.plot_id !== input.plot.id);
+
+  if (otherPlotTree) {
+    throw new TreeInventoryTemplateGenerationError(
+      "TREE_PLOT_MISMATCH",
+      "Template existing-planting context must not include trees from another plot.",
+    );
+  }
 }
 
 function createWorksheets(workbook: ExcelJS.Workbook) {
   const instruction = workbook.addWorksheet("INSTRUKCJA");
+  const existingPlantings = workbook.addWorksheet(
+    TREE_INVENTORY_EXISTING_PLANTINGS_WORKSHEET_NAME,
+  );
   const metadata = workbook.addWorksheet("METADANE", { state: "hidden" });
   const segments = workbook.addWorksheet("NASADZENIA");
   const exceptions = workbook.addWorksheet("WYJATKI");
@@ -321,7 +441,7 @@ function createWorksheets(workbook: ExcelJS.Workbook) {
     state: "veryHidden",
   });
 
-  const created = [
+  const createdRequired = [
     instruction,
     metadata,
     segments,
@@ -329,12 +449,13 @@ function createWorksheets(workbook: ExcelJS.Workbook) {
     dictionaries,
   ].map((worksheet) => worksheet.name);
 
-  if (created.join("|") !== TREE_INVENTORY_REQUIRED_WORKSHEETS.join("|")) {
+  if (createdRequired.join("|") !== TREE_INVENTORY_REQUIRED_WORKSHEETS.join("|")) {
     throw new Error("Tree inventory template worksheet order drifted.");
   }
 
   return {
     instruction,
+    existingPlantings,
     metadata,
     segments,
     exceptions,
@@ -393,6 +514,92 @@ function buildInstructionSheet(worksheet: ExcelJS.Worksheet) {
   worksheet.eachRow((row) => {
     row.alignment = { wrapText: true, vertical: "top" };
   });
+}
+
+function buildExistingPlantingsSheet(
+  worksheet: ExcelJS.Worksheet,
+  input: GenerateTreeInventoryTemplateInput,
+) {
+  const lastColumnNumber = existingPlantingReferenceFields.length;
+  worksheet.columns = existingPlantingReferenceFields.map((field) => ({
+    key: field,
+    width: existingPlantingReferenceWidths[field],
+  }));
+
+  worksheet.mergeCells(1, 1, 1, lastColumnNumber);
+  worksheet.mergeCells(2, 1, 2, lastColumnNumber);
+  worksheet.mergeCells(3, 1, 3, lastColumnNumber);
+
+  const titleCell = worksheet.getCell(1, 1);
+  titleCell.value = "OBECNE_NASADZENIA - podglad obecnych drzew";
+  titleCell.font = { bold: true, size: 14 };
+  titleCell.fill = solidFill(INPUT_SHEET_TITLE_FILL);
+  titleCell.alignment = { wrapText: true, vertical: "middle" };
+
+  const contextCell = worksheet.getCell(2, 1);
+  contextCell.value = `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Dane ponizej pomagaja uniknac konfliktow przy dopisywaniu nowych nasadzen.`;
+  contextCell.fill = solidFill(INPUT_SHEET_HELP_FILL);
+  contextCell.alignment = { wrapText: true, vertical: "top" };
+
+  const noticeCell = worksheet.getCell(3, 1);
+  noticeCell.value =
+    "Ten arkusz jest tylko do podgladu. Import ignoruje jego zawartosc; nowych drzew nie dopisuj tutaj, tylko w arkuszu NASADZENIA.";
+  noticeCell.fill = solidFill(INPUT_SHEET_HELP_FILL);
+  noticeCell.alignment = { wrapText: true, vertical: "top" };
+
+  existingPlantingReferenceFields.forEach((field, index) => {
+    const cell = worksheet.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, index + 1);
+    cell.value = existingPlantingReferenceLabels[field];
+    cell.font = { bold: true, color: { argb: INPUT_SHEET_HEADER_FONT } };
+    cell.fill = solidFill(INPUT_SHEET_HEADER_FILL);
+    cell.alignment = { wrapText: true, vertical: "middle" };
+    cell.border = thinBorder();
+  });
+
+  const referenceRows = buildExistingPlantingReferenceRows(
+    input.existing_trees ?? [],
+  );
+
+  if (referenceRows.length === 0) {
+    worksheet.mergeCells(
+      TREE_INVENTORY_FIRST_INPUT_ROW,
+      1,
+      TREE_INVENTORY_FIRST_INPUT_ROW,
+      lastColumnNumber,
+    );
+    const emptyCell = worksheet.getCell(TREE_INVENTORY_FIRST_INPUT_ROW, 1);
+    emptyCell.value =
+      "Brak aktywnych drzew dla tej dzialki.";
+    emptyCell.font = { italic: true };
+    emptyCell.alignment = { wrapText: true, vertical: "middle" };
+    emptyCell.border = thinBorder();
+  } else {
+    referenceRows.forEach((referenceRow) => {
+      const row = worksheet.addRow(referenceRow);
+      row.eachCell((cell) => {
+        cell.alignment = { wrapText: true, vertical: "top" };
+        cell.border = thinBorder();
+      });
+    });
+  }
+
+  worksheet.getRow(1).height = 24;
+  worksheet.getRow(2).height = 34;
+  worksheet.getRow(3).height = 34;
+  worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).height = 34;
+  worksheet.views = [
+    { state: "frozen", ySplit: TREE_INVENTORY_HUMAN_HEADER_ROW },
+  ];
+  worksheet.autoFilter = {
+    from: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: 1,
+    },
+    to: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: lastColumnNumber,
+    },
+  };
 }
 
 function buildMetadataSheet(
@@ -783,6 +990,221 @@ function addDataValidation(
   ).dataValidations.add(address, validation);
 }
 
+type PositionedExistingTree = TreeInventoryTemplateExistingTree & {
+  row_number: number;
+  position_in_row: number;
+};
+
+type ExistingPlantingReferenceWorkGroup = ExistingPlantingReferenceRow & {
+  group_key: string;
+  location_verified_values: boolean[];
+  note_values: string[];
+};
+
+function buildExistingPlantingReferenceRows(
+  trees: readonly TreeInventoryTemplateExistingTree[],
+): ExistingPlantingReferenceRow[] {
+  const activeTrees = trees.filter(isActiveExistingTree);
+  const positionedTrees = activeTrees
+    .filter(isPositionedExistingTree)
+    .sort(comparePositionedExistingTrees);
+  const groups: ExistingPlantingReferenceWorkGroup[] = [];
+
+  for (const tree of positionedTrees) {
+    const groupKey = buildExistingPlantingGroupKey(tree);
+    const lastGroup = groups[groups.length - 1];
+
+    if (
+      lastGroup &&
+      lastGroup.group_key === groupKey &&
+      lastGroup.to_position === tree.position_in_row - 1
+    ) {
+      lastGroup.to_position = tree.position_in_row;
+      lastGroup.trees_count += 1;
+      lastGroup.location_verified_values.push(tree.location_verified === true);
+      lastGroup.note_values.push(...buildExistingTreeContextNotes(tree));
+      continue;
+    }
+
+    groups.push({
+      group_key: groupKey,
+      section_name: normalizeOptionalText(tree.section_name),
+      row_number: tree.row_number,
+      from_position: tree.position_in_row,
+      to_position: tree.position_in_row,
+      trees_count: 1,
+      species: normalizeOptionalText(tree.species) ?? "Nie podano",
+      variety_name: normalizeOptionalText(tree.variety_name) ?? "Nie podano",
+      condition_status: formatReferenceCondition(tree.condition_status),
+      rootstock: normalizeOptionalText(tree.rootstock),
+      planted_at: normalizeOptionalText(tree.planted_at),
+      location_verified: null,
+      notes: null,
+      location_verified_values: [tree.location_verified === true],
+      note_values: buildExistingTreeContextNotes(tree),
+    });
+  }
+
+  const groupedRows = groups.map((group) => ({
+    section_name: group.section_name,
+    row_number: group.row_number,
+    from_position: group.from_position,
+    to_position: group.to_position,
+    trees_count: group.trees_count,
+    species: group.species,
+    variety_name: group.variety_name,
+    condition_status: group.condition_status,
+    rootstock: group.rootstock,
+    planted_at: group.planted_at,
+    location_verified: formatReferenceLocationVerification(
+      group.location_verified_values,
+    ),
+    notes: summarizeReferenceNotes(group.note_values),
+  }));
+  const unpositionedRows = activeTrees
+    .filter((tree) => !isPositionedExistingTree(tree))
+    .sort(compareUnpositionedExistingTrees)
+    .map(buildUnpositionedExistingTreeReferenceRow);
+
+  return [...groupedRows, ...unpositionedRows];
+}
+
+function isActiveExistingTree(tree: TreeInventoryTemplateExistingTree) {
+  return tree.is_active && tree.condition_status !== "removed";
+}
+
+function isPositionedExistingTree(
+  tree: TreeInventoryTemplateExistingTree,
+): tree is PositionedExistingTree {
+  return (
+    Number.isInteger(tree.row_number) &&
+    Number.isInteger(tree.position_in_row) &&
+    (tree.row_number ?? 0) > 0 &&
+    (tree.position_in_row ?? 0) > 0
+  );
+}
+
+function buildExistingPlantingGroupKey(tree: PositionedExistingTree) {
+  return JSON.stringify([
+    normalizeOptionalText(tree.section_name),
+    tree.row_number,
+    normalizeOptionalText(tree.species),
+    normalizeOptionalText(tree.variety_id),
+    normalizeOptionalText(tree.variety_name),
+    tree.condition_status,
+    normalizeOptionalText(tree.rootstock),
+    normalizeOptionalText(tree.planted_at),
+  ]);
+}
+
+function buildUnpositionedExistingTreeReferenceRow(
+  tree: TreeInventoryTemplateExistingTree,
+): ExistingPlantingReferenceRow {
+  return {
+    section_name: normalizeOptionalText(tree.section_name),
+    row_number: Number.isInteger(tree.row_number) ? tree.row_number ?? null : null,
+    from_position: Number.isInteger(tree.position_in_row)
+      ? tree.position_in_row ?? null
+      : null,
+    to_position: Number.isInteger(tree.position_in_row)
+      ? tree.position_in_row ?? null
+      : null,
+    trees_count: 1,
+    species: normalizeOptionalText(tree.species) ?? "Nie podano",
+    variety_name: normalizeOptionalText(tree.variety_name) ?? "Nie podano",
+    condition_status: formatReferenceCondition(tree.condition_status),
+    rootstock: normalizeOptionalText(tree.rootstock),
+    planted_at: normalizeOptionalText(tree.planted_at),
+    location_verified: formatReferenceLocationVerification([
+      tree.location_verified === true,
+    ]),
+    notes: summarizeReferenceNotes(buildExistingTreeContextNotes(tree)),
+  };
+}
+
+function buildExistingTreeContextNotes(tree: TreeInventoryTemplateExistingTree) {
+  const values: string[] = [];
+
+  if (!isPositionedExistingTree(tree)) {
+    values.push("Brak numeru rzedu lub pozycji");
+  }
+
+  const notes = normalizeOptionalText(tree.notes);
+
+  if (notes) {
+    values.push(notes);
+  }
+
+  return values;
+}
+
+function comparePositionedExistingTrees(
+  first: PositionedExistingTree,
+  second: PositionedExistingTree,
+) {
+  return (
+    compareOptionalStrings(first.section_name, second.section_name) ||
+    first.row_number - second.row_number ||
+    first.position_in_row - second.position_in_row ||
+    compareOptionalStrings(first.species, second.species) ||
+    compareOptionalStrings(first.variety_name, second.variety_name) ||
+    compareStrings(first.id, second.id)
+  );
+}
+
+function compareUnpositionedExistingTrees(
+  first: TreeInventoryTemplateExistingTree,
+  second: TreeInventoryTemplateExistingTree,
+) {
+  return (
+    compareOptionalStrings(first.section_name, second.section_name) ||
+    compareOptionalStrings(first.species, second.species) ||
+    compareOptionalStrings(first.variety_name, second.variety_name) ||
+    compareStrings(first.id, second.id)
+  );
+}
+
+function formatReferenceCondition(condition: TreeConditionStatus) {
+  return `${getTreeConditionLabel(condition)} (${condition})`;
+}
+
+function formatReferenceLocationVerification(values: readonly boolean[]) {
+  const uniqueValues = new Set(values);
+
+  if (uniqueValues.size > 1) {
+    return "Mieszana";
+  }
+
+  return uniqueValues.has(true) ? "Sprawdzona" : "Niepotwierdzona";
+}
+
+function summarizeReferenceNotes(values: readonly string[]) {
+  const uniqueValues = [
+    ...new Set(
+      values
+        .map((value) => normalizeOptionalText(value))
+        .filter((value): value is string => value != null),
+    ),
+  ];
+
+  if (uniqueValues.length === 0) {
+    return null;
+  }
+
+  const visibleValues = uniqueValues.slice(0, 3);
+  const hiddenCount = uniqueValues.length - visibleValues.length;
+
+  return hiddenCount > 0
+    ? `${visibleValues.join("; ")}; +${hiddenCount} wiecej`
+    : visibleValues.join("; ");
+}
+
+function normalizeOptionalText(value: string | null | undefined) {
+  const normalized = value?.trim();
+
+  return normalized && normalized.length > 0 ? normalized : null;
+}
+
 function solidFill(color: string): ExcelJS.Fill {
   return {
     type: "pattern",
@@ -857,6 +1279,16 @@ function compareStrings(first: string, second: string) {
   }
 
   return 0;
+}
+
+function compareOptionalStrings(
+  first: string | null | undefined,
+  second: string | null | undefined,
+) {
+  return compareStrings(
+    normalizeOptionalText(first) ?? "",
+    normalizeOptionalText(second) ?? "",
+  );
 }
 
 function buildListFormula(

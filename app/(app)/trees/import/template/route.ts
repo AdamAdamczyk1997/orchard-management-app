@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveActiveOrchardContext } from "@/lib/orchard-context/resolve-active-orchard";
 import { readPlotByIdForOrchard } from "@/lib/orchard-data/plots";
+import { listTreesForPlotInOrchard } from "@/lib/orchard-data/trees";
 import { listVarietiesForOrchard } from "@/lib/orchard-data/varieties";
 import {
   buildTreeInventoryTemplateFileName,
@@ -82,7 +83,10 @@ export async function GET(request: NextRequest) {
   }
 
   const generatedAt = new Date().toISOString();
-  const varieties = await listVarietiesForOrchard(context.orchard.id);
+  const [varieties, existingTrees] = await Promise.all([
+    listVarietiesForOrchard(context.orchard.id),
+    listTreesForPlotInOrchard(context.orchard.id, plot.id),
+  ]);
   const buffer = await generateTreeInventoryTemplateBuffer({
     orchard: {
       id: context.orchard.id,
@@ -97,6 +101,9 @@ export async function GET(request: NextRequest) {
       layout_type: plot.layout_type,
     },
     varieties,
+    existing_trees: existingTrees.filter(
+      (tree) => tree.is_active && tree.condition_status !== "removed",
+    ),
     generated_at: generatedAt,
     generated_by_profile_id: context.profile.id,
   });

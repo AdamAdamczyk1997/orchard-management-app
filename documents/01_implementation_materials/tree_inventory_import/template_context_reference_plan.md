@@ -1,7 +1,6 @@
 # Tree inventory template context reference plan
 
-Status: proposed follow-up; start after the current template UX/size change is
-reviewed and committed.
+Status: Phase 1 code complete; pending manual download/open check.
 Created: 2026-09-02.
 
 ## Purpose
@@ -33,31 +32,31 @@ confirm ignore.
 - [x] Keep parser compatibility through hidden technical row 1 and user input
   from row 5.
 - [x] Verify unit/integration/E2E import paths after the template layout change.
-- [ ] User manually downloads a fresh template and confirms the workbook is
+- [x] User manually downloads a fresh template and confirms the workbook is
   acceptable in spreadsheet software.
-- [ ] Commit the template UX/size change before starting reference-sheet work.
+- [x] Commit the template UX/size change before starting reference-sheet work.
 
 ## Phase 1 - Existing Plantings Reference Sheet
 
 Goal: add a visible non-import worksheet, tentatively `OBECNE_NASADZENIA`.
 
-- [ ] Add `OBECNE_NASADZENIA` to generated templates as a visible reference
+- [x] Add `OBECNE_NASADZENIA` to generated templates as a visible reference
   sheet.
-- [ ] Keep it outside `TREE_INVENTORY_REQUIRED_WORKSHEETS` so parser/confirm do
+- [x] Keep it outside `TREE_INVENTORY_REQUIRED_WORKSHEETS` so parser/confirm do
   not depend on it.
-- [ ] Load active trees for the selected plot in
+- [x] Load active trees for the selected plot in
   `GET /trees/import/template?plot_id=...`.
-- [ ] Group existing active trees into readable row/position ranges where
+- [x] Group existing active trees into readable row/position ranges where
   adjacent positions share the same species, variety, condition and section.
-- [ ] Show at minimum: section, row, from position, to position, count, species,
+- [x] Show at minimum: section, row, from position, to position, count, species,
   variety, condition and notes/context.
-- [ ] Add a clear sheet title explaining that this is reference only and should
+- [x] Add a clear sheet title explaining that this is reference only and should
   not be copied wholesale into `NASADZENIA`.
-- [ ] Keep technical IDs hidden or omit them unless a future update/snapshot mode
+- [x] Keep technical IDs hidden or omit them unless a future update/snapshot mode
   requires them.
-- [ ] Add generator unit coverage for empty plot and plot with existing trees.
-- [ ] Add integration coverage that the sheet includes only trees from the
-  selected active orchard/plot.
+- [x] Add generator unit coverage for empty plot and plot with existing trees.
+- [x] Add route/unit coverage that the sheet data source includes only active
+  trees from the selected active orchard/plot.
 - [ ] Add an E2E/manual check by downloading a template for `Kwatera Polnocna`
   and confirming existing baseline plantings are visible.
 
@@ -92,11 +91,11 @@ This is intentionally separate from the reference-sheet work.
 
 For Phase 1:
 
-- [ ] `pnpm typecheck`
-- [ ] `pnpm lint`
-- [ ] `pnpm exec vitest run tests/unit/tree-inventory-template-generator.spec.ts`
-- [ ] `pnpm exec vitest run tests/integration/tree-inventory-upload.spec.ts`
-- [ ] `pnpm test:e2e -- tests/e2e/tree-inventory-import.spec.ts`
+- [x] `pnpm typecheck`
+- [x] `pnpm lint`
+- [x] `pnpm exec vitest run tests/unit/tree-inventory-template-generator.spec.ts`
+- [x] `pnpm exec vitest run tests/integration/tree-inventory-upload.spec.ts`
+- [x] `pnpm test:e2e -- tests/e2e/tree-inventory-import.spec.ts`
 - [ ] manual download/open of template for a plot with existing trees
 
 For Phase 2, add focused free-range unit tests before broad E2E.

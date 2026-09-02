@@ -17,7 +17,9 @@ they cannot resolve variety candidates or confirm final writes.
 Generated templates keep the technical `tree_inventory_v1` field contract in a
 hidden row 1. User-facing `NASADZENIA` and `WYJATKI` sheets show short Polish
 instructions and human column labels, with editable import rows starting at row
-5. This keeps parser compatibility while avoiding large prefilled sheets.
+5. The visible `OBECNE_NASADZENIA` sheet shows current active plantings for the
+selected plot as read-only context and is ignored by import parsing. This keeps
+parser compatibility while avoiding large prefilled sheets.
 
 ## Active Maintenance Docs
 
@@ -64,6 +66,7 @@ this directory, use the current code/tests and this active directory first.
 
 - `tests/unit/tree-inventory-import-contracts.spec.ts`
 - `tests/unit/tree-inventory-template-generator.spec.ts`
+- `tests/unit/tree-inventory-template-route.spec.ts`
 - `tests/unit/tree-inventory-e2e-workbook-builder.spec.ts`
 - `tests/unit/tree-inventory-parser.spec.ts`
 - `tests/unit/tree-inventory-normalizer.spec.ts`

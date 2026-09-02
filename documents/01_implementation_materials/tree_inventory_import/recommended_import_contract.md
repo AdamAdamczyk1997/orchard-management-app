@@ -49,6 +49,7 @@ MVP importu jest waski:
 | `INSTRUKCJA` | tak | Instrukcje dla pracownika, przyklady segmentow, znaczenie brakow i wyjatkow | Brak, arkusz informacyjny | Brak | Powinien byc generowany i zablokowany |
 | `METADANE` | tak | Kontekst pliku i kontraktu | `orchard_id`, `plot_id`, nazwy/kody jako lookup | `file_hash`, `import_id` jesli persisted staging | Techniczne pola powinny byc ukryte/zablokowane |
 | `RZEDY` | opcjonalnie w MVP | Deklaracja spodziewanych zakresow pozycji per row | Plot-level defaults istnieja, ale row entity nie | Per-row length, direction, spacing, GPS | Na MVP moze sluzyc tylko do walidacji i warningow |
+| `OBECNE_NASADZENIA` | nie | Widoczny kontekst istniejacych aktywnych drzew na wybranej dzialce | `trees`, `varieties`, `plots` | Wolne zakresy albo update/snapshot mode | Tylko do podgladu; parser/import ignoruje arkusz |
 | `NASADZENIA` | tak | Ciagle jednorodne segmenty | `trees` po materializacji, `varieties`, `plots` | Przyblizony rok/range jako struktura | Gowny arkusz importu |
 | `WYJATKI` | tak | Braki, pojedyncze odstepstwa, stan/variety override | Czesciowo przez brak rekordu, `condition_status`, `notes` | Permanent station, explicit missing status | MVP: pojedyncze pozycje |
 | `SLOWNIKI` | tak | Plot/variety/status/layout lists | Aktualna baza aktywnego orchard | Aliasy/canonical species jesli potrzebne | Powinien byc generowany z bazy |
@@ -62,6 +63,9 @@ glownego widoku dla pracownika:
   przez parser i jest ukryty;
 - rows 2-4 zawieraja tytul, krotka instrukcje i ludzkie etykiety kolumn;
 - user wpisuje dane od row 5;
+- widoczny arkusz `OBECNE_NASADZENIA` pokazuje istniejace aktywne drzewa dla
+  wybranej dzialki jako kontekst read-only; nie nalezy go kopiowac wprost do
+  `NASADZENIA`;
 - techniczne kolumny, m.in. `segment_key`, `exception_key`, `plot_code`,
   `variety_id`, `planted_at`, `planted_year`, `pollinator_info` i
   `location_verified`, sa ukryte w arkuszach wejsciowych;
