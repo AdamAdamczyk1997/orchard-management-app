@@ -36,9 +36,6 @@ Use these files for future maintenance, support and scoped follow-up work:
 - [full_cycle_e2e_acceptance_plan.md](./full_cycle_e2e_acceptance_plan.md) -
   active checklist for the fresh orchard -> XLSX import -> final report browser
   acceptance story.
-- [template_context_reference_plan.md](./template_context_reference_plan.md) -
-  proposed follow-up for adding current plantings and future free-range context
-  to generated templates without changing `incremental_create` behavior.
 - [future_snapshot_update_import_plan.md](./future_snapshot_update_import_plan.md) -
   proposed plan for a separate future Excel flow that can update existing trees
   without weakening the create-only `tree_inventory_v1` import.
@@ -55,6 +52,8 @@ Use these files for future maintenance, support and scoped follow-up work:
 The implementation roadmap, phase reports, initial audit/gap analysis and final
 completion evidence are archived under
 [documents/archive/tree_inventory_import](../../archive/tree_inventory_import).
+The completed template reference-sheet tracker is archived there as
+`22-template-context-reference-plan-completion.md`.
 
 Treat those archived files as decision history, not as current source of truth.
 When an archived file disagrees with current code, tests or the active docs in

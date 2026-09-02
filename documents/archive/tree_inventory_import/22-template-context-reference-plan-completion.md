@@ -1,6 +1,6 @@
 # Tree inventory template context reference plan
 
-Status: Phase 2 complete; reference sheets accepted in manual download/open checks.
+Status: complete; reference sheets accepted in manual download/open checks.
 Created: 2026-09-02.
 
 ## Purpose
@@ -77,8 +77,9 @@ Goal: help users see where they can safely add trees.
 
 ## Future Scope - Snapshot Or Update Import
 
-This is intentionally separate from the reference-sheet work. Detailed tracker:
-`future_snapshot_update_import_plan.md`.
+This is intentionally separate from the completed reference-sheet work.
+Detailed tracker remains active in
+`../../01_implementation_materials/tree_inventory_import/future_snapshot_update_import_plan.md`.
 
 - [x] Design a future mode where the workbook can represent existing trees as
   editable records.
