@@ -53,6 +53,23 @@ MVP importu jest waski:
 | `WYJATKI` | tak | Braki, pojedyncze odstepstwa, stan/variety override | Czesciowo przez brak rekordu, `condition_status`, `notes` | Permanent station, explicit missing status | MVP: pojedyncze pozycje |
 | `SLOWNIKI` | tak | Plot/variety/status/layout lists | Aktualna baza aktywnego orchard | Aliasy/canonical species jesli potrzebne | Powinien byc generowany z bazy |
 
+## Aktualny uklad wygenerowanego szablonu
+
+Runtime template zachowuje techniczny kontrakt parsera, ale nie pokazuje go jako
+glownego widoku dla pracownika:
+
+- row 1 w `NASADZENIA` i `WYJATKI` zawiera techniczne nazwy kolumn wymagane
+  przez parser i jest ukryty;
+- rows 2-4 zawieraja tytul, krotka instrukcje i ludzkie etykiety kolumn;
+- user wpisuje dane od row 5;
+- techniczne kolumny, m.in. `segment_key`, `exception_key`, `plot_code`,
+  `variety_id`, `planted_at`, `planted_year`, `pollinator_info` i
+  `location_verified`, sa ukryte w arkuszach wejsciowych;
+- `plot_id`, `orchard_id`, `plot_code` i slowniki pozostaja w ukrytych
+  arkuszach `METADANE`/`SLOWNIKI`;
+- puste wiersze nie sa materializowane w XLSX; walidacje sa zapisane jako
+  zakresy od row 5 do limitow MVP.
+
 ## `METADANE` - proponowane kolumny
 
 | Kolumna | Wymagane | Edycja usera | Zrodlo | Mapowanie | Uwagi |

@@ -1,7 +1,11 @@
 import ExcelJS from "exceljs";
 import {
   TREE_INVENTORY_EXCEPTION_FIELDS,
+  TREE_INVENTORY_FIRST_INPUT_ROW,
+  TREE_INVENTORY_HUMAN_HEADER_ROW,
+  TREE_INVENTORY_HUMAN_TITLE_ROW,
   TREE_INVENTORY_SEGMENT_FIELDS,
+  TREE_INVENTORY_TECHNICAL_HEADER_ROW,
   type TreeInventoryExceptionField,
   type TreeInventorySegmentField,
 } from "@/lib/tree-inventory-import/contracts";
@@ -85,6 +89,7 @@ function writeRowsToWorksheet<TField extends string>(
   rows: Array<Partial<Record<TField, WorkbookRowValue>>>,
 ) {
   const columnByField = mapWorksheetColumns(worksheet);
+  const firstInputRow = getFirstInputRow(worksheet);
 
   for (const field of expectedFields) {
     if (!columnByField.has(field)) {
@@ -95,7 +100,7 @@ function writeRowsToWorksheet<TField extends string>(
   }
 
   rows.forEach((input, index) => {
-    const worksheetRow = worksheet.getRow(index + 2);
+    const worksheetRow = worksheet.getRow(firstInputRow + index);
 
     for (const [field, value] of Object.entries(input) as Array<
       [TField, WorkbookRowValue]
@@ -134,6 +139,23 @@ function mapWorksheetColumns(worksheet: ExcelJS.Worksheet) {
   });
 
   return columnByField;
+}
+
+function getFirstInputRow(worksheet: ExcelJS.Worksheet) {
+  const headerIsHidden = worksheet.getRow(TREE_INVENTORY_TECHNICAL_HEADER_ROW).hidden;
+  const hasHumanTitle =
+    typeof worksheet.getRow(TREE_INVENTORY_HUMAN_TITLE_ROW).getCell(1).value ===
+    "string";
+  const humanHeaderValues = worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).values;
+  const hasHumanHeader =
+    Array.isArray(humanHeaderValues) &&
+    humanHeaderValues.some(
+      (value) => typeof value === "string" && value.trim().length > 0,
+    );
+
+  return headerIsHidden && hasHumanTitle && hasHumanHeader
+    ? TREE_INVENTORY_FIRST_INPUT_ROW
+    : 2;
 }
 
 function requireWorksheet(workbook: ExcelJS.Workbook, sheetName: string) {

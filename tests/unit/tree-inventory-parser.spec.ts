@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import {
+  TREE_INVENTORY_FIRST_INPUT_ROW,
+} from "@/lib/tree-inventory-import/contracts";
 import { TREE_INVENTORY_IMPORT_LIMITS } from "@/lib/tree-inventory-import/limits";
 import { parseTreeInventoryWorkbook } from "@/lib/tree-inventory-import/parser.server";
 import {
@@ -36,11 +39,11 @@ describe("tree inventory XLSX parser", () => {
     const [knownSegment, unknownSegment] = parsed.segments;
     expect(knownSegment).toMatchObject({
       sheet: "NASADZENIA",
-      row_number: 2,
+      row_number: TREE_INVENTORY_FIRST_INPUT_ROW,
       row_key: "S1",
       raw_values: {
         segment_key: "S1",
-        plot_code: "SAD-01",
+        plot_code: null,
         row_number: 1,
         from_position: 1,
         to_position: 3,
@@ -54,10 +57,10 @@ describe("tree inventory XLSX parser", () => {
     expect(knownSegment?.cells.find((cell) => cell.column === "species")).toEqual(
       {
         sheet: "NASADZENIA",
-        row_number: 2,
+        row_number: TREE_INVENTORY_FIRST_INPUT_ROW,
         column: "species",
         column_number: 7,
-        address: "G2",
+        address: `G${TREE_INVENTORY_FIRST_INPUT_ROW}`,
         raw_value: "Apple",
       },
     );
@@ -73,7 +76,7 @@ describe("tree inventory XLSX parser", () => {
     const [exception] = parsed.exceptions;
     expect(exception).toMatchObject({
       sheet: "WYJATKI",
-      row_number: 2,
+      row_number: TREE_INVENTORY_FIRST_INPUT_ROW,
       row_key: "E1",
       raw_values: {
         exception_key: "E1",
@@ -85,9 +88,9 @@ describe("tree inventory XLSX parser", () => {
     });
     expect(exception?.cells.find((cell) => cell.column === "variety_name")).toMatchObject({
       sheet: "WYJATKI",
-      row_number: 2,
+      row_number: TREE_INVENTORY_FIRST_INPUT_ROW,
       column: "variety_name",
-      address: "J2",
+      address: `J${TREE_INVENTORY_FIRST_INPUT_ROW}`,
       raw_value: "",
     });
 

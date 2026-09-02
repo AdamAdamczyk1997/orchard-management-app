@@ -6,6 +6,7 @@ import {
   getPlotVisualRowDetailForOrchard,
 } from "@/lib/orchard-data/trees";
 import { confirmTreeInventoryImportForOrchard } from "@/lib/tree-inventory-import/confirm.server";
+import { TREE_INVENTORY_FIRST_INPUT_ROW } from "@/lib/tree-inventory-import/contracts";
 import { normalizeTreeInventoryParsedWorkbook } from "@/lib/tree-inventory-import/normalizer";
 import { parseTreeInventoryWorkbook } from "@/lib/tree-inventory-import/parser.server";
 import { stageTreeInventoryPreviewForOrchard } from "@/lib/tree-inventory-import/preview.server";
@@ -247,16 +248,17 @@ async function buildWorkbookBuffer(
     throw new Error("Missing NASADZENIA worksheet in generated template.");
   }
 
-  segments.getCell("A2").value = "PERF-1";
-  segments.getCell("D2").value = 1;
-  segments.getCell("E2").value = 1;
-  segments.getCell("F2").value = treeCount;
-  segments.getCell("G2").value = context.variety.species;
-  segments.getCell("H2").value = context.variety.id;
-  segments.getCell("I2").value = context.variety.name;
-  segments.getCell("J2").value = "known";
-  segments.getCell("K2").value = "good";
-  segments.getCell("R2").value = true;
+  const rowNumber = TREE_INVENTORY_FIRST_INPUT_ROW;
+  segments.getCell(`A${rowNumber}`).value = "PERF-1";
+  segments.getCell(`D${rowNumber}`).value = 1;
+  segments.getCell(`E${rowNumber}`).value = 1;
+  segments.getCell(`F${rowNumber}`).value = treeCount;
+  segments.getCell(`G${rowNumber}`).value = context.variety.species;
+  segments.getCell(`H${rowNumber}`).value = context.variety.id;
+  segments.getCell(`I${rowNumber}`).value = context.variety.name;
+  segments.getCell(`J${rowNumber}`).value = "known";
+  segments.getCell(`K${rowNumber}`).value = "good";
+  segments.getCell(`R${rowNumber}`).value = true;
 
   const output = await workbook.xlsx.writeBuffer();
 

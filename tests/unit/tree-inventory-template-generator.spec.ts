@@ -2,8 +2,11 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import {
   TREE_INVENTORY_EXCEPTION_FIELDS,
+  TREE_INVENTORY_FIRST_INPUT_ROW,
+  TREE_INVENTORY_HUMAN_HEADER_ROW,
   TREE_INVENTORY_REQUIRED_WORKSHEETS,
   TREE_INVENTORY_SEGMENT_FIELDS,
+  TREE_INVENTORY_TECHNICAL_HEADER_ROW,
 } from "@/lib/tree-inventory-import/contracts";
 import {
   buildTreeInventoryTemplateFileName,
@@ -125,6 +128,32 @@ describe("tree inventory template generator", () => {
     ]);
   });
 
+  it("keeps technical headers hidden behind human-facing input rows", async () => {
+    const workbook = await loadWorkbook(
+      await generateTreeInventoryTemplateBuffer(buildInput()),
+    );
+    const segments = workbook.getWorksheet("NASADZENIA");
+    const exceptions = workbook.getWorksheet("WYJATKI");
+
+    expect(segments?.getRow(TREE_INVENTORY_TECHNICAL_HEADER_ROW).hidden).toBe(
+      true,
+    );
+    expect(exceptions?.getRow(TREE_INVENTORY_TECHNICAL_HEADER_ROW).hidden).toBe(
+      true,
+    );
+    expect(segments?.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, 4).value).toBe(
+      "Rzad *",
+    );
+    expect(segments?.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, 5).value).toBe(
+      "Od pozycji *",
+    );
+    expect(exceptions?.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, 5).value).toBe(
+      "Rzad *",
+    );
+    expect(segments?.rowCount).toBeLessThan(20);
+    expect(exceptions?.rowCount).toBeLessThan(20);
+  });
+
   it("generates orchard-local dictionaries and dropdown ranges", async () => {
     const workbook = await loadWorkbook(
       await generateTreeInventoryTemplateBuffer(buildInput()),
@@ -154,48 +183,48 @@ describe("tree inventory template generator", () => {
       "Konferencja",
     ]);
 
-    expect(segments?.getCell("G2").dataValidation).toMatchObject({
+    expect(segments?.getCell(`G${TREE_INVENTORY_FIRST_INPUT_ROW}`).dataValidation)
+      .toMatchObject({
       type: "list",
       formulae: ["'SLOWNIKI'!$A$2:$A$7"],
     });
-    expect(segments?.getCell("I2").dataValidation).toMatchObject({
+    expect(segments?.getCell(`I${TREE_INVENTORY_FIRST_INPUT_ROW}`).dataValidation)
+      .toMatchObject({
       type: "list",
       formulae: ["'SLOWNIKI'!$H$2:$H$4"],
     });
-    expect(segments?.getCell("J2").dataValidation).toMatchObject({
+    expect(segments?.getCell(`J${TREE_INVENTORY_FIRST_INPUT_ROW}`).dataValidation)
+      .toMatchObject({
       type: "list",
       formulae: ["'SLOWNIKI'!$B$2:$B$5"],
     });
-    expect(segments?.getCell("K2").dataValidation).toMatchObject({
+    expect(segments?.getCell(`K${TREE_INVENTORY_FIRST_INPUT_ROW}`).dataValidation)
+      .toMatchObject({
       type: "list",
       formulae: ["'SLOWNIKI'!$C$2:$C$6"],
     });
-    expect(exceptions?.getCell("G2").dataValidation).toMatchObject({
+    expect(exceptions?.getCell(`G${TREE_INVENTORY_FIRST_INPUT_ROW}`).dataValidation)
+      .toMatchObject({
       type: "list",
       formulae: ["'SLOWNIKI'!$D$2:$D$7"],
     });
   });
 
-  it("locks technical columns while keeping worker input cells editable", async () => {
+  it("hides technical columns while keeping worker input sheets editable", async () => {
     const workbook = await loadWorkbook(
       await generateTreeInventoryTemplateBuffer(buildInput()),
     );
     const segments = workbook.getWorksheet("NASADZENIA");
     const exceptions = workbook.getWorksheet("WYJATKI");
 
+    expect(segments?.getColumn(1).hidden).toBe(true);
+    expect(segments?.getColumn(2).hidden).toBe(true);
     expect(segments?.getColumn(8).hidden).toBe(true);
+    expect(exceptions?.getColumn(1).hidden).toBe(true);
+    expect(exceptions?.getColumn(3).hidden).toBe(true);
     expect(exceptions?.getColumn(9).hidden).toBe(true);
-    expect(segments?.getCell("B2").protection).toBeUndefined();
-    expect(segments?.getCell("C2").protection).toEqual({
-      hidden: false,
-      locked: false,
-    });
-    expect(segments?.getCell("H2").protection).toBeUndefined();
-    expect(exceptions?.getCell("C2").protection).toBeUndefined();
-    expect(exceptions?.getCell("D2").protection).toEqual({
-      hidden: false,
-      locked: false,
-    });
+    expect(readSheetProtection(segments)).toBeUndefined();
+    expect(readSheetProtection(exceptions)).toBeUndefined();
   });
 
   it("rejects cross-orchard plot or variety input before workbook generation", async () => {
@@ -259,3 +288,11 @@ describe("tree inventory template generator", () => {
     ).toBe("tree_inventory_v1_sad-01_2026-08-08.xlsx");
   });
 });
+
+function readSheetProtection(worksheet: ExcelJS.Worksheet | undefined) {
+  return (
+    worksheet as
+      | (ExcelJS.Worksheet & { sheetProtection?: unknown })
+      | undefined
+  )?.sheetProtection;
+}

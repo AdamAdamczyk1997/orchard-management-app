@@ -29,6 +29,12 @@ export const TREE_INVENTORY_REQUIRED_WORKSHEETS = [
   "SLOWNIKI",
 ] as const;
 
+export const TREE_INVENTORY_TECHNICAL_HEADER_ROW = 1 as const;
+export const TREE_INVENTORY_HUMAN_TITLE_ROW = 2 as const;
+export const TREE_INVENTORY_HUMAN_HELP_ROW = 3 as const;
+export const TREE_INVENTORY_HUMAN_HEADER_ROW = 4 as const;
+export const TREE_INVENTORY_FIRST_INPUT_ROW = 5 as const;
+
 export type TreeInventoryWorksheetName =
   (typeof TREE_INVENTORY_WORKSHEETS)[number];
 

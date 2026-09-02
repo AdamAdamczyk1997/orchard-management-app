@@ -3,9 +3,13 @@ import ExcelJS from "exceljs";
 import {
   TREE_INVENTORY_CONTRACT_VERSION,
   TREE_INVENTORY_EXCEPTION_FIELDS,
+  TREE_INVENTORY_FIRST_INPUT_ROW,
+  TREE_INVENTORY_HUMAN_HEADER_ROW,
+  TREE_INVENTORY_HUMAN_TITLE_ROW,
   TREE_INVENTORY_METADATA_FIELDS,
   TREE_INVENTORY_REQUIRED_WORKSHEETS,
   TREE_INVENTORY_SEGMENT_FIELDS,
+  TREE_INVENTORY_TECHNICAL_HEADER_ROW,
   createTreeInventoryDiagnostic,
   type TreeInventoryDiagnostic,
   type TreeInventoryJsonValue,
@@ -279,8 +283,9 @@ function parseTableSheet<const TField extends string>(
     diagnostics,
   );
   const rows: TreeInventoryParsedRow[] = [];
+  const firstDataRow = getTableDataStartRow(worksheet);
 
-  for (let rowNumber = 2; rowNumber <= worksheet.rowCount; rowNumber += 1) {
+  for (let rowNumber = firstDataRow; rowNumber <= worksheet.rowCount; rowNumber += 1) {
     const row = worksheet.getRow(rowNumber);
     const parsedRow = parseRawRow(row, rowNumber, sheetName, expectedHeaders);
 
@@ -354,6 +359,25 @@ function validateHeaders<const TField extends string>(
   });
 
   return headerMap;
+}
+
+function getTableDataStartRow(worksheet: ExcelJS.Worksheet) {
+  const technicalHeader = worksheet.getRow(TREE_INVENTORY_TECHNICAL_HEADER_ROW);
+  const humanTitle = toNullableString(
+    readCellRawValue(
+      worksheet.getRow(TREE_INVENTORY_HUMAN_TITLE_ROW).getCell(1),
+    ),
+  );
+  const humanHeaderValues = worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).values;
+  const humanHeaderHasValue =
+    Array.isArray(humanHeaderValues) &&
+    humanHeaderValues.some(
+      (value) => typeof value === "string" && value.trim().length > 0,
+    );
+
+  return technicalHeader.hidden && humanTitle && humanHeaderHasValue
+    ? TREE_INVENTORY_FIRST_INPUT_ROW
+    : 2;
 }
 
 function parseRawRow<const TField extends string>(

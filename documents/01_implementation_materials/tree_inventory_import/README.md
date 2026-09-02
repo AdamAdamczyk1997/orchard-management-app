@@ -14,6 +14,11 @@
 Workers can download templates, upload workbooks and review preview results, but
 they cannot resolve variety candidates or confirm final writes.
 
+Generated templates keep the technical `tree_inventory_v1` field contract in a
+hidden row 1. User-facing `NASADZENIA` and `WYJATKI` sheets show short Polish
+instructions and human column labels, with editable import rows starting at row
+5. This keeps parser compatibility while avoiding large prefilled sheets.
+
 ## Active Maintenance Docs
 
 Use these files for future maintenance, support and scoped follow-up work:
@@ -27,6 +32,9 @@ Use these files for future maintenance, support and scoped follow-up work:
 - [full_cycle_e2e_acceptance_plan.md](./full_cycle_e2e_acceptance_plan.md) -
   active checklist for the fresh orchard -> XLSX import -> final report browser
   acceptance story.
+- [template_context_reference_plan.md](./template_context_reference_plan.md) -
+  proposed follow-up for adding current plantings and future free-range context
+  to generated templates without changing `incremental_create` behavior.
 - [mvp_import_support_notes.md](./mvp_import_support_notes.md) - support policy
   for the 1k MVP limit and split-import guidance.
 - [future_5k_import_hardening_plan.md](./future_5k_import_hardening_plan.md) -

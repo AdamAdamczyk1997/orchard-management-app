@@ -773,8 +773,10 @@ Source file: `app/(account)/settings/profile/export/route.ts`.
 
 Route: `GET /trees/import/template`
 
-Purpose: Generate and download a protected `tree_inventory_v1` XLSX template for
-one active-orchard `rows` plot.
+Purpose: Generate and download a human-facing `tree_inventory_v1` XLSX template
+for one active-orchard `rows` plot. The template keeps parser field names in a
+hidden technical row, starts user input at row 5, hides technical columns and
+keeps metadata/dictionaries protected.
 
 Main components: none; route handler returns an XLSX attachment.
 

@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import {
   TREE_INVENTORY_EXCEPTION_FIELDS,
+  TREE_INVENTORY_FIRST_INPUT_ROW,
   TREE_INVENTORY_REQUIRED_WORKSHEETS,
   TREE_INVENTORY_SEGMENT_FIELDS,
 } from "@/lib/tree-inventory-import/contracts";
@@ -54,37 +55,40 @@ export async function buildFilledParserWorkbookBuffer(
   );
   const segments = requireWorksheet(workbook, "NASADZENIA");
   const exceptions = requireWorksheet(workbook, "WYJATKI");
+  const firstInputRow = TREE_INVENTORY_FIRST_INPUT_ROW;
+  const secondInputRow = firstInputRow + 1;
 
-  segments.getCell("A2").value = "S1";
-  segments.getCell("D2").value = 1;
-  segments.getCell("E2").value = 1;
-  segments.getCell("F2").value = 3;
-  segments.getCell("G2").value = "Apple";
-  segments.getCell("H2").value = "93000000-0000-4000-8000-000000000001";
-  segments.getCell("I2").value = "Szampion";
-  segments.getCell("J2").value = "known";
-  segments.getCell("K2").value = "good";
-  segments.getCell("S2").value = {
+  segments.getCell(`A${firstInputRow}`).value = "S1";
+  segments.getCell(`D${firstInputRow}`).value = 1;
+  segments.getCell(`E${firstInputRow}`).value = 1;
+  segments.getCell(`F${firstInputRow}`).value = 3;
+  segments.getCell(`G${firstInputRow}`).value = "Apple";
+  segments.getCell(`H${firstInputRow}`).value =
+    "93000000-0000-4000-8000-000000000001";
+  segments.getCell(`I${firstInputRow}`).value = "Szampion";
+  segments.getCell(`J${firstInputRow}`).value = "known";
+  segments.getCell(`K${firstInputRow}`).value = "good";
+  segments.getCell(`S${firstInputRow}`).value = {
     formula: 'CONCAT("not","trusted")',
     result: "nottrusted",
   };
 
-  segments.getCell("A3").value = "S2";
-  segments.getCell("D3").value = 2;
-  segments.getCell("E3").value = 1;
-  segments.getCell("F3").value = 2;
-  segments.getCell("G3").value = "";
-  segments.getCell("I3").value = "";
-  segments.getCell("J3").value = "unknown";
-  segments.getCell("K3").value = "good";
+  segments.getCell(`A${secondInputRow}`).value = "S2";
+  segments.getCell(`D${secondInputRow}`).value = 2;
+  segments.getCell(`E${secondInputRow}`).value = 1;
+  segments.getCell(`F${secondInputRow}`).value = 2;
+  segments.getCell(`G${secondInputRow}`).value = "";
+  segments.getCell(`I${secondInputRow}`).value = "";
+  segments.getCell(`J${secondInputRow}`).value = "unknown";
+  segments.getCell(`K${secondInputRow}`).value = "good";
 
-  exceptions.getCell("A2").value = "E1";
-  exceptions.getCell("B2").value = "S1";
-  exceptions.getCell("E2").value = 1;
-  exceptions.getCell("F2").value = 2;
-  exceptions.getCell("G2").value = "missing_tree";
-  exceptions.getCell("J2").value = "";
-  exceptions.getCell("K2").value = "uncertain";
+  exceptions.getCell(`A${firstInputRow}`).value = "E1";
+  exceptions.getCell(`B${firstInputRow}`).value = "S1";
+  exceptions.getCell(`E${firstInputRow}`).value = 1;
+  exceptions.getCell(`F${firstInputRow}`).value = 2;
+  exceptions.getCell(`G${firstInputRow}`).value = "missing_tree";
+  exceptions.getCell(`J${firstInputRow}`).value = "";
+  exceptions.getCell(`K${firstInputRow}`).value = "uncertain";
 
   return writeWorkbookBuffer(workbook);
 }

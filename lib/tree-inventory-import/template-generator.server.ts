@@ -5,11 +5,16 @@ import {
   TREE_INVENTORY_CONFLICT_STRATEGIES,
   TREE_INVENTORY_EXCEPTION_FIELDS,
   TREE_INVENTORY_EXCEPTION_TYPES,
+  TREE_INVENTORY_FIRST_INPUT_ROW,
+  TREE_INVENTORY_HUMAN_HEADER_ROW,
+  TREE_INVENTORY_HUMAN_HELP_ROW,
+  TREE_INVENTORY_HUMAN_TITLE_ROW,
   TREE_INVENTORY_IMPORT_MODES,
   TREE_INVENTORY_METADATA_FIELDS,
   TREE_INVENTORY_MVP_SUPPORTED_PLOT_LAYOUT_TYPES,
   TREE_INVENTORY_REQUIRED_WORKSHEETS,
   TREE_INVENTORY_SEGMENT_FIELDS,
+  TREE_INVENTORY_TECHNICAL_HEADER_ROW,
   TREE_INVENTORY_TREE_CONDITION_STATUSES,
   TREE_INVENTORY_VARIETY_CONFIDENCES,
   TREE_INVENTORY_XLSX_CONTRACT_VERSION,
@@ -58,6 +63,11 @@ const SEGMENT_TEMPLATE_ROWS =
   TREE_INVENTORY_IMPORT_LIMITS.max_segment_rows;
 const EXCEPTION_TEMPLATE_ROWS =
   TREE_INVENTORY_IMPORT_LIMITS.max_exception_rows;
+const INPUT_SHEET_TITLE_FILL = "D9EAD3";
+const INPUT_SHEET_HELP_FILL = "EEF7E8";
+const INPUT_SHEET_HEADER_FILL = "6AA84F";
+const INPUT_SHEET_HEADER_FONT = "FFFFFF";
+const INPUT_SHEET_BORDER_COLOR = "B7D7A8";
 
 const instructionRows = [
   ["Sadownik+ - import inwentaryzacji nasadzen"],
@@ -76,60 +86,117 @@ const instructionRows = [
 ] as const;
 
 const segmentWidths = {
-  segment_key: 16,
-  plot_code: 18,
-  section_name: 18,
+  segment_key: 12,
+  plot_code: 12,
+  section_name: 16,
   row_number: 12,
   from_position: 14,
   to_position: 14,
   species: 16,
-  variety_id: 38,
+  variety_id: 12,
   variety_name: 24,
-  variety_confidence: 20,
+  variety_confidence: 18,
   condition_status: 18,
-  planted_at: 16,
-  planted_year: 16,
+  planted_at: 12,
+  planted_year: 12,
   planted_year_from: 20,
   planted_year_to: 18,
   rootstock: 18,
-  pollinator_info: 24,
-  location_verified: 18,
+  pollinator_info: 12,
+  location_verified: 12,
   notes: 32,
 } satisfies Record<TreeInventorySegmentField, number>;
 
 const exceptionWidths = {
-  exception_key: 16,
-  segment_key: 16,
-  plot_code: 18,
-  section_name: 18,
+  exception_key: 12,
+  segment_key: 12,
+  plot_code: 12,
+  section_name: 16,
   row_number: 12,
   position_in_row: 16,
   exception_type: 22,
   species: 16,
-  variety_id: 38,
+  variety_id: 12,
   variety_name: 24,
-  variety_confidence: 20,
+  variety_confidence: 18,
   condition_status: 18,
-  planted_at: 16,
-  planted_year: 16,
+  planted_at: 12,
+  planted_year: 12,
   planted_year_from: 20,
   planted_year_to: 18,
   rootstock: 18,
-  pollinator_info: 24,
-  location_verified: 18,
+  pollinator_info: 12,
+  location_verified: 12,
   notes: 32,
 } satisfies Record<TreeInventoryExceptionField, number>;
 
-const hiddenSegmentFields = new Set<TreeInventorySegmentField>(["variety_id"]);
-const hiddenExceptionFields = new Set<TreeInventoryExceptionField>(["variety_id"]);
-const lockedSegmentFields = new Set<TreeInventorySegmentField>([
+const segmentHumanLabels = {
+  segment_key: "Segment",
+  plot_code: "Dzialka",
+  section_name: "Sekcja",
+  row_number: "Rzad *",
+  from_position: "Od pozycji *",
+  to_position: "Do pozycji *",
+  species: "Gatunek *",
+  variety_id: "ID odmiany",
+  variety_name: "Odmiana",
+  variety_confidence: "Pewnosc odmiany *",
+  condition_status: "Stan *",
+  planted_at: "Data posadzenia",
+  planted_year: "Rok posadzenia",
+  planted_year_from: "Rok posadzenia od",
+  planted_year_to: "Rok posadzenia do",
+  rootstock: "Podkladka",
+  pollinator_info: "Zapylacz",
+  location_verified: "Lokalizacja sprawdzona",
+  notes: "Uwagi",
+} satisfies Record<TreeInventorySegmentField, string>;
+
+const exceptionHumanLabels = {
+  exception_key: "Wyjatek",
+  segment_key: "Segment",
+  plot_code: "Dzialka",
+  section_name: "Sekcja",
+  row_number: "Rzad *",
+  position_in_row: "Pozycja *",
+  exception_type: "Typ wyjatku *",
+  species: "Gatunek, jesli inny",
+  variety_id: "ID odmiany",
+  variety_name: "Odmiana, jesli inna",
+  variety_confidence: "Pewnosc odmiany",
+  condition_status: "Stan, jesli inny",
+  planted_at: "Data posadzenia",
+  planted_year: "Rok posadzenia",
+  planted_year_from: "Rok posadzenia od",
+  planted_year_to: "Rok posadzenia do",
+  rootstock: "Podkladka",
+  pollinator_info: "Zapylacz",
+  location_verified: "Lokalizacja sprawdzona",
+  notes: "Uwagi",
+} satisfies Record<TreeInventoryExceptionField, string>;
+
+const hiddenSegmentFields = new Set<TreeInventorySegmentField>([
+  "segment_key",
   "plot_code",
   "variety_id",
+  "planted_at",
+  "planted_year",
+  "pollinator_info",
+  "location_verified",
 ]);
-const lockedExceptionFields = new Set<TreeInventoryExceptionField>([
+const hiddenExceptionFields = new Set<TreeInventoryExceptionField>([
+  "exception_key",
+  "segment_key",
   "plot_code",
   "variety_id",
+  "planted_at",
+  "planted_year",
+  "pollinator_info",
+  "location_verified",
 ]);
+const lockedSegmentFields = new Set<TreeInventorySegmentField>(hiddenSegmentFields);
+const lockedExceptionFields =
+  new Set<TreeInventoryExceptionField>(hiddenExceptionFields);
 const segmentColumnNumbers = buildColumnNumberMap(TREE_INVENTORY_SEGMENT_FIELDS);
 const exceptionColumnNumbers = buildColumnNumberMap(
   TREE_INVENTORY_EXCEPTION_FIELDS,
@@ -174,8 +241,8 @@ export async function generateTreeInventoryTemplateWorkbook(
   buildInstructionSheet(worksheets.instruction);
   buildMetadataSheet(worksheets.metadata, input);
   const dictionaryRanges = buildDictionarySheet(worksheets.dictionaries, input);
-  await buildSegmentsSheet(worksheets.segments, input, dictionaryRanges);
-  await buildExceptionsSheet(worksheets.exceptions, input, dictionaryRanges);
+  buildSegmentsSheet(worksheets.segments, input, dictionaryRanges);
+  buildExceptionsSheet(worksheets.exceptions, input, dictionaryRanges);
 
   await worksheets.metadata.protect(TEMPLATE_PROTECTION_PASSWORD, {
     selectLockedCells: false,
@@ -276,11 +343,56 @@ function createWorksheets(workbook: ExcelJS.Workbook) {
 }
 
 function buildInstructionSheet(worksheet: ExcelJS.Worksheet) {
-  worksheet.columns = [{ key: "instruction", width: 110 }];
+  worksheet.columns = [
+    { key: "step", width: 16 },
+    { key: "what", width: 46 },
+    { key: "example", width: 58 },
+  ];
 
-  instructionRows.forEach((row) => worksheet.addRow(row));
-  worksheet.getRow(1).font = { bold: true, size: 14 };
-  worksheet.getColumn(1).alignment = { wrapText: true, vertical: "top" };
+  worksheet.mergeCells("A1:C1");
+  worksheet.getCell("A1").value = instructionRows[0][0];
+  worksheet.getCell("A1").font = { bold: true, size: 15 };
+  worksheet.getCell("A1").fill = solidFill(INPUT_SHEET_TITLE_FILL);
+
+  worksheet.mergeCells("A3:C3");
+  worksheet.getCell("A3").value =
+    "Najwazniejsza zasada: jeden wiersz w NASADZENIA opisuje jeden ciagly fragment rzedu o tych samych cechach.";
+  worksheet.getCell("A3").alignment = { wrapText: true, vertical: "top" };
+
+  worksheet.addRow([]);
+  worksheet.addRow(["Krok", "Co robisz", "Przyklad / uwaga"]);
+  worksheet.addRow([
+    "1",
+    "Idz do poczatku rzedu zgodnie z numeracja dzialki.",
+    "Numeracja rzedow i pozycji musi byc taka sama jak w aplikacji.",
+  ]);
+  worksheet.addRow([
+    "2",
+    "Znajdz ciag drzew o tym samym gatunku, odmianie i stanie.",
+    "Np. pozycje 1-25 = jablon Szampion.",
+  ]);
+  worksheet.addRow([
+    "3",
+    "Wpisz poczatek i koniec tego ciagu w NASADZENIA.",
+    "Nie wpisuj kazdego drzewa osobno.",
+  ]);
+  worksheet.addRow([
+    "4",
+    "Pojedynczy brak albo odstepstwo wpisz w WYJATKI.",
+    "Np. pozycja 7 = brak drzewa.",
+  ]);
+  worksheet.addRow([
+    "5",
+    "Nie zmieniaj ukrytych arkuszy ani kolumn technicznych.",
+    "Backend ponownie sprawdzi sad, dzialke, odmiany i konflikty.",
+  ]);
+
+  worksheet.getRow(5).font = { bold: true };
+  worksheet.getRow(5).fill = solidFill(INPUT_SHEET_HEADER_FILL);
+  worksheet.getRow(5).font = { bold: true, color: { argb: INPUT_SHEET_HEADER_FONT } };
+  worksheet.eachRow((row) => {
+    row.alignment = { wrapText: true, vertical: "top" };
+  });
 }
 
 function buildMetadataSheet(
@@ -390,7 +502,7 @@ function buildDictionarySheet(
   };
 }
 
-async function buildSegmentsSheet(
+function buildSegmentsSheet(
   worksheet: ExcelJS.Worksheet,
   input: GenerateTreeInventoryTemplateInput,
   ranges: DictionaryRanges,
@@ -398,36 +510,18 @@ async function buildSegmentsSheet(
   configureContractColumns(worksheet, TREE_INVENTORY_SEGMENT_FIELDS, {
     widths: segmentWidths,
     hidden: hiddenSegmentFields,
+    locked: lockedSegmentFields,
   });
 
-  const plotCode = getTemplatePlotCode(input.plot);
-  const editableFields = TREE_INVENTORY_SEGMENT_FIELDS.filter(
-    (field) => !lockedSegmentFields.has(field),
-  );
-
-  for (
-    let rowNumber = 2;
-    rowNumber <= SEGMENT_TEMPLATE_ROWS + 1;
-    rowNumber += 1
-  ) {
-    worksheet.getCell(rowNumber, segmentColumnNumbers.plot_code).value = plotCode;
-    unlockEditableCells(
-      worksheet,
-      rowNumber,
-      editableFields,
-      segmentColumnNumbers,
-    );
-    applySegmentRowValidations(worksheet, rowNumber, ranges);
-  }
-
-  configureHeaderRow(worksheet);
-  await worksheet.protect(TEMPLATE_PROTECTION_PASSWORD, {
-    selectLockedCells: true,
-    selectUnlockedCells: true,
+  configureHumanInputSheet(worksheet, TREE_INVENTORY_SEGMENT_FIELDS, {
+    title: "NASADZENIA - wpisuj ciagle fragmenty rzedow",
+    help: `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Wpisuj dane od wiersza ${TREE_INVENTORY_FIRST_INPUT_ROW}. Pojedyncze braki i odstepstwa wpisuj w arkuszu WYJATKI.`,
+    labels: segmentHumanLabels,
   });
+  applySegmentRangeValidations(worksheet, ranges);
 }
 
-async function buildExceptionsSheet(
+function buildExceptionsSheet(
   worksheet: ExcelJS.Worksheet,
   input: GenerateTreeInventoryTemplateInput,
   ranges: DictionaryRanges,
@@ -435,34 +529,15 @@ async function buildExceptionsSheet(
   configureContractColumns(worksheet, TREE_INVENTORY_EXCEPTION_FIELDS, {
     widths: exceptionWidths,
     hidden: hiddenExceptionFields,
+    locked: lockedExceptionFields,
   });
 
-  const plotCode = getTemplatePlotCode(input.plot);
-  const editableFields = TREE_INVENTORY_EXCEPTION_FIELDS.filter(
-    (field) => !lockedExceptionFields.has(field),
-  );
-
-  for (
-    let rowNumber = 2;
-    rowNumber <= EXCEPTION_TEMPLATE_ROWS + 1;
-    rowNumber += 1
-  ) {
-    worksheet.getCell(rowNumber, exceptionColumnNumbers.plot_code).value =
-      plotCode;
-    unlockEditableCells(
-      worksheet,
-      rowNumber,
-      editableFields,
-      exceptionColumnNumbers,
-    );
-    applyExceptionRowValidations(worksheet, rowNumber, ranges);
-  }
-
-  configureHeaderRow(worksheet);
-  await worksheet.protect(TEMPLATE_PROTECTION_PASSWORD, {
-    selectLockedCells: true,
-    selectUnlockedCells: true,
+  configureHumanInputSheet(worksheet, TREE_INVENTORY_EXCEPTION_FIELDS, {
+    title: "WYJATKI - pojedyncze braki i odstepstwa",
+    help: `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Wpisuj tylko pojedyncze pozycje, ktore roznia sie od opisu w NASADZENIA.`,
+    labels: exceptionHumanLabels,
   });
+  applyExceptionRangeValidations(worksheet, ranges);
 }
 
 function configureContractColumns<TField extends string>(
@@ -471,6 +546,7 @@ function configureContractColumns<TField extends string>(
   options: {
     widths: Record<TField, number>;
     hidden: ReadonlySet<TField>;
+    locked: ReadonlySet<TField>;
   },
 ) {
   worksheet.columns = fields.map((field) => ({
@@ -478,171 +554,263 @@ function configureContractColumns<TField extends string>(
     key: field,
     width: options.widths[field],
     hidden: options.hidden.has(field),
+    protection: options.locked.has(field)
+      ? { locked: true }
+      : { locked: false },
   }));
 }
 
-function configureHeaderRow(worksheet: ExcelJS.Worksheet) {
-  const header = worksheet.getRow(1);
-  header.font = { bold: true };
-  header.alignment = { vertical: "middle", wrapText: true };
-  header.protection = { locked: true };
-  worksheet.views = [{ state: "frozen", ySplit: 1 }];
-}
-
-function unlockEditableCells(
+function configureHumanInputSheet<TField extends string>(
   worksheet: ExcelJS.Worksheet,
-  rowNumber: number,
-  fields: readonly string[],
-  columnNumbers: Record<string, number>,
+  fields: readonly TField[],
+  options: {
+    title: string;
+    help: string;
+    labels: Record<TField, string>;
+  },
 ) {
-  for (const field of fields) {
-    worksheet.getCell(rowNumber, columnNumbers[field]).protection = {
-      locked: false,
-    };
-  }
+  const lastColumnNumber = fields.length;
+  const technicalHeader = worksheet.getRow(TREE_INVENTORY_TECHNICAL_HEADER_ROW);
+  technicalHeader.hidden = true;
+  technicalHeader.eachCell((cell) => {
+    cell.protection = { locked: true };
+  });
+
+  worksheet.mergeCells(
+    TREE_INVENTORY_HUMAN_TITLE_ROW,
+    1,
+    TREE_INVENTORY_HUMAN_TITLE_ROW,
+    lastColumnNumber,
+  );
+  worksheet.mergeCells(
+    TREE_INVENTORY_HUMAN_HELP_ROW,
+    1,
+    TREE_INVENTORY_HUMAN_HELP_ROW,
+    lastColumnNumber,
+  );
+
+  const titleCell = worksheet.getCell(TREE_INVENTORY_HUMAN_TITLE_ROW, 1);
+  titleCell.value = options.title;
+  titleCell.font = { bold: true, size: 14 };
+  titleCell.fill = solidFill(INPUT_SHEET_TITLE_FILL);
+  titleCell.alignment = { wrapText: true, vertical: "middle" };
+  titleCell.protection = { locked: true };
+
+  const helpCell = worksheet.getCell(TREE_INVENTORY_HUMAN_HELP_ROW, 1);
+  helpCell.value = options.help;
+  helpCell.fill = solidFill(INPUT_SHEET_HELP_FILL);
+  helpCell.alignment = { wrapText: true, vertical: "top" };
+  helpCell.protection = { locked: true };
+
+  fields.forEach((field, index) => {
+    const cell = worksheet.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, index + 1);
+    cell.value = options.labels[field];
+    cell.font = { bold: true, color: { argb: INPUT_SHEET_HEADER_FONT } };
+    cell.fill = solidFill(INPUT_SHEET_HEADER_FILL);
+    cell.alignment = { wrapText: true, vertical: "middle" };
+    cell.border = thinBorder();
+    cell.protection = { locked: true };
+  });
+
+  worksheet.getRow(TREE_INVENTORY_HUMAN_TITLE_ROW).height = 24;
+  worksheet.getRow(TREE_INVENTORY_HUMAN_HELP_ROW).height = 36;
+  worksheet.getRow(TREE_INVENTORY_HUMAN_HEADER_ROW).height = 34;
+  worksheet.views = [
+    { state: "frozen", ySplit: TREE_INVENTORY_HUMAN_HEADER_ROW },
+  ];
+  worksheet.autoFilter = {
+    from: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: 1,
+    },
+    to: {
+      row: TREE_INVENTORY_HUMAN_HEADER_ROW,
+      column: lastColumnNumber,
+    },
+  };
 }
 
-function applySegmentRowValidations(
+function applySegmentRangeValidations(
   worksheet: ExcelJS.Worksheet,
-  rowNumber: number,
   ranges: DictionaryRanges,
 ) {
-  applyListValidation(
+  const endRow = TREE_INVENTORY_FIRST_INPUT_ROW + SEGMENT_TEMPLATE_ROWS - 1;
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.plot_code,
+    endRow,
     ranges.plot_codes,
   );
-  applyPositiveIntegerValidation(
+  applyPositiveIntegerValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.row_number,
-  );
-  applyPositiveIntegerValidation(
-    worksheet,
-    rowNumber,
-    segmentColumnNumbers.from_position,
-  );
-  applyPositiveIntegerValidation(
-    worksheet,
-    rowNumber,
     segmentColumnNumbers.to_position,
+    endRow,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.species,
+    endRow,
     ranges.species,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.variety_name,
+    endRow,
     ranges.varieties,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.variety_confidence,
+    endRow,
     ranges.variety_confidences,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.condition_status,
+    endRow,
     ranges.condition_statuses,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     segmentColumnNumbers.location_verified,
+    endRow,
     ranges.booleans,
   );
 }
 
-function applyExceptionRowValidations(
+function applyExceptionRangeValidations(
   worksheet: ExcelJS.Worksheet,
-  rowNumber: number,
   ranges: DictionaryRanges,
 ) {
-  applyListValidation(
+  const endRow = TREE_INVENTORY_FIRST_INPUT_ROW + EXCEPTION_TEMPLATE_ROWS - 1;
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.plot_code,
+    endRow,
     ranges.plot_codes,
   );
-  applyPositiveIntegerValidation(
+  applyPositiveIntegerValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.row_number,
-  );
-  applyPositiveIntegerValidation(
-    worksheet,
-    rowNumber,
     exceptionColumnNumbers.position_in_row,
+    endRow,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.exception_type,
+    endRow,
     ranges.exception_types,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.species,
+    endRow,
     ranges.species,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.variety_name,
+    endRow,
     ranges.varieties,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.variety_confidence,
+    endRow,
     ranges.variety_confidences,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.condition_status,
+    endRow,
     ranges.condition_statuses,
   );
-  applyListValidation(
+  applyListValidationRange(
     worksheet,
-    rowNumber,
     exceptionColumnNumbers.location_verified,
+    endRow,
     ranges.booleans,
   );
 }
 
-function applyListValidation(
+function applyListValidationRange(
   worksheet: ExcelJS.Worksheet,
-  rowNumber: number,
   columnNumber: number,
+  endRow: number,
   formula: string,
 ) {
-  worksheet.getCell(rowNumber, columnNumber).dataValidation = {
-    type: "list",
-    allowBlank: true,
-    formulae: [formula],
+  addDataValidation(
+    worksheet,
+    `${columnNumberToName(columnNumber)}${TREE_INVENTORY_FIRST_INPUT_ROW}:${columnNumberToName(columnNumber)}${endRow}`,
+    {
+      type: "list",
+      allowBlank: true,
+      formulae: [formula],
+    },
+  );
+}
+
+function applyPositiveIntegerValidationRange(
+  worksheet: ExcelJS.Worksheet,
+  fromColumnNumber: number,
+  toColumnNumber: number,
+  endRow: number,
+) {
+  addDataValidation(
+    worksheet,
+    `${columnNumberToName(fromColumnNumber)}${TREE_INVENTORY_FIRST_INPUT_ROW}:${columnNumberToName(toColumnNumber)}${endRow}`,
+    {
+      type: "whole",
+      operator: "greaterThanOrEqual",
+      allowBlank: true,
+      formulae: [1],
+    },
+  );
+}
+
+function addDataValidation(
+  worksheet: ExcelJS.Worksheet,
+  address: string,
+  validation: ExcelJS.DataValidation,
+) {
+  (
+    worksheet as ExcelJS.Worksheet & {
+      dataValidations: {
+        add: (range: string, dataValidation: ExcelJS.DataValidation) => void;
+      };
+    }
+  ).dataValidations.add(address, validation);
+}
+
+function solidFill(color: string): ExcelJS.Fill {
+  return {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: color },
   };
 }
 
-function applyPositiveIntegerValidation(
-  worksheet: ExcelJS.Worksheet,
-  rowNumber: number,
-  columnNumber: number,
-) {
-  worksheet.getCell(rowNumber, columnNumber).dataValidation = {
-    type: "whole",
-    operator: "greaterThanOrEqual",
-    allowBlank: true,
-    formulae: [1],
+function thinBorder(): Partial<ExcelJS.Borders> {
+  return {
+    top: { style: "thin", color: { argb: INPUT_SHEET_BORDER_COLOR } },
+    left: { style: "thin", color: { argb: INPUT_SHEET_BORDER_COLOR } },
+    bottom: { style: "thin", color: { argb: INPUT_SHEET_BORDER_COLOR } },
+    right: { style: "thin", color: { argb: INPUT_SHEET_BORDER_COLOR } },
   };
+}
+
+function columnNumberToName(columnNumber: number) {
+  let value = columnNumber;
+  let name = "";
+
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    name = String.fromCharCode(65 + remainder) + name;
+    value = Math.floor((value - 1) / 26);
+  }
+
+  return name;
 }
 
 function fillColumnValues(
