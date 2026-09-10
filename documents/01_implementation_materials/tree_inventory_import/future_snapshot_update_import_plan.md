@@ -63,7 +63,9 @@ deactivates a tree.
   missing tree, cross-plot tree, attempted location conflict.
 - [x] Add one canonical fixture draft for update import in active docs.
 - [x] Draft `tree_inventory_v2` worksheet columns and required metadata.
-- [ ] Keep `tree_inventory_v1` as default download/upload path.
+- [x] Keep `tree_inventory_v1` as default download/upload path in the current
+  app; no `tree_inventory_v2` route, parser branch, template action or confirm
+  path exists yet.
 - [x] Define final report fields: updated count, no-op count, skipped count,
   blocked count, stale count and deactivated count if supported.
 

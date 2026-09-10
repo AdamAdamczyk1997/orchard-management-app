@@ -237,6 +237,8 @@ Start here for Tree Inventory import:
 - `documents/01_implementation_materials/tree_inventory_import/README.md`
 - `documents/01_implementation_materials/tree_inventory_import/recommended_import_contract.md`
 - `documents/01_implementation_materials/tree_inventory_import/phase_10_release_readiness.md`
+- `documents/01_implementation_materials/tree_inventory_import/future_snapshot_update_import_plan.md`
+- `documents/01_implementation_materials/tree_inventory_import/future_update_import_contract_draft.md`
 - `documents/01_implementation_materials/tree_inventory_import/future_5k_import_hardening_plan.md`
 - `server/actions/tree-inventory-import.ts`
 - `lib/tree-inventory-import/`

@@ -27,7 +27,8 @@ Fixture:
 ### Parser XLSX
 
 - Odrzuca plik bez `METADANE`.
-- Odrzuca nieznany `contract_version`.
+- Odrzuca nieznany `xlsx_contract_version` albo
+  `canonical_contract_version`.
 - Raportuje brak wymaganej kolumny z `sheet`, `row`, `column`.
 - Zachowuje `raw_value` dla komorek tekstowych, liczbowych, dat i pustych.
 - Rozroznia pusta komorke od jawnego `UNKNOWN`.
@@ -59,7 +60,7 @@ Fixture:
 - `variety_id` z ukrytej kolumny wygrywa nad display name.
 - `variety_id` spoza active orchard daje error.
 - `variety_name` inna niz display dla `variety_id` daje warning/error.
-- Unknown variety z `variety_status=unknown` mapuje do `variety_id=null`.
+- Unknown variety z `variety_confidence=unknown` mapuje do `variety_id=null`.
 - Literowka w odmianie bez ID daje error albo candidate warning.
 - Case-only roznica (`Szampion` vs `szampion`) jest raportowana zgodnie z policy.
 - Diacritics variation (`Szampion` vs `Sampion`) nie jest auto-merged bez alias policy.
@@ -128,9 +129,9 @@ Te scenariusze dotycza aktualnego staging/audit modelu:
 
 ### Worker
 
-- Worker moze pobrac template, jesli produkt dopuszcza.
-- Worker moze upload/preview, jesli produkt dopuszcza.
-- Worker confirm: test zalezy od decyzji P0.
+- Worker moze pobrac template.
+- Worker moze upload/preview.
+- Worker nie moze rozstrzygac candidate groups ani confirmowac importu.
 - Worker nie moze wykonac account export; regresja istniejacej polityki.
 
 ### Super admin
@@ -158,9 +159,11 @@ Te scenariusze dotycza aktualnego staging/audit modelu:
 - Upload odrzuca nie-XLSX albo nieobslugiwany MIME/extension.
 - Parse errors zwracaja structured errors bez stack trace.
 - Preview response ma summary, errors, warnings i normalized counts.
-- Confirm wymaga `import_id`/confirm token, jesli staging istnieje.
+- Confirm wymaga `import_id`, `confirm_token` i aktualnego `confirm_version`.
 - Confirm revalidates active orchard and current DB state.
-- Confirm zwraca final report z created/updated/skipped/conflicts.
+- Confirm zwraca final report z `created_trees`, `created_varieties`,
+  `unknown_variety_trees` i `missing_positions`; updated/skipped/deactivated
+  counts sa future-scope dla update importu.
 - Bledy DB unique sa mapowane na przyjazne `TREE_LOCATION_CONFLICT`.
 - Bledy RLS nie ujawniaja istnienia cudzych plot/variety/tree IDs.
 - Server action nie ufa `orchard_id` z formularza.

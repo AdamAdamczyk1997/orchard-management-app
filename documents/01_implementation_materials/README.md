@@ -52,6 +52,12 @@ Aktywne materialy maintenance dla `tree_inventory_v1` importu sa tutaj:
 
 - [tree_inventory_import/README.md](./tree_inventory_import/README.md)
 
+Future update-import materials live next to the MVP maintenance docs, but they
+are draft/planning references only until explicitly reviewed:
+
+- [future_snapshot_update_import_plan.md](./tree_inventory_import/future_snapshot_update_import_plan.md)
+- [future_update_import_contract_draft.md](./tree_inventory_import/future_update_import_contract_draft.md)
+
 Phase 0 ma lokalny fixture do pomiarow:
 
 - `pnpm seed:large-plot-fixture`

@@ -172,6 +172,8 @@ Te pliki nie sa glowna specyfikacja SQL/API, ale nadal wspieraja produkt i imple
 - `tree_inventory_import/test_scenarios.md`
 - `tree_inventory_import/phase_10_release_readiness.md`
 - `tree_inventory_import/mvp_import_support_notes.md`
+- `tree_inventory_import/future_snapshot_update_import_plan.md`
+- `tree_inventory_import/future_update_import_contract_draft.md`
 - `tree_inventory_import/future_5k_import_hardening_plan.md`
 - `user_flows.md`
 

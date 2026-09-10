@@ -45,6 +45,8 @@ fakty o tym obszarze sa w mapach i pomiarach.
   - [active maintenance index](../01_implementation_materials/tree_inventory_import/README.md)
   - [recommended import contract](../01_implementation_materials/tree_inventory_import/recommended_import_contract.md)
   - [release readiness](../01_implementation_materials/tree_inventory_import/phase_10_release_readiness.md)
+  - [future snapshot/update import plan](../01_implementation_materials/tree_inventory_import/future_snapshot_update_import_plan.md)
+  - [future update import contract draft](../01_implementation_materials/tree_inventory_import/future_update_import_contract_draft.md)
   - [future 5k hardening plan](../01_implementation_materials/tree_inventory_import/future_5k_import_hardening_plan.md)
 
 ### Dla UX i flow
