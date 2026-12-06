@@ -35,5 +35,31 @@ jobs:
       - name: Run typecheck
         run: pnpm typecheck
 
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.90.0
+
+      - name: Start local Supabase for integration tests
+        shell: bash
+        run: |
+          supabase init --agent=no --yes
+          # The baseline workflow bootstraps auth users before running the SQL seed.
+          sed -i '/^\[db.seed\]/,/^\[/ s/^enabled = true$/enabled = false/' supabase/config.toml
+          supabase start --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor --output env > /dev/null
+          supabase status --output json | jq -er '
+            "NEXT_PUBLIC_SUPABASE_URL=\(.API_URL // error("API_URL is missing"))",
+            "NEXT_PUBLIC_SUPABASE_ANON_KEY=\(.ANON_KEY // error("ANON_KEY is missing"))",
+            "SUPABASE_SECRET_KEY=\(.SERVICE_ROLE_KEY // error("SERVICE_ROLE_KEY is missing"))"
+          ' > .env.test.local
+
+      - name: Lint database schema
+        run: supabase db lint --local --fail-on error
+
+      - name: Seed and verify local baseline
+        run: |
+          pnpm seed:baseline-reset
+          pnpm qa:baseline-status
+
       - name: Run tests
         run: pnpm test

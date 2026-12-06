@@ -30,14 +30,18 @@ Najbezpieczniejszy podzial komend:
 
 Jesli chcesz pracowac spokojnie, zaczynaj od komend `read-only`.
 
-## 1. Aktualnie wykryte narzedzia
+## 1. Sprawdzenie wersji narzedzi
 
-Na tym komputerze narzedzia sa zainstalowane:
+Sprawdz wersje w biezacym srodowisku:
 
-- `node v25.8.1`
-- `pnpm 10.15.1`
-- `docker 29.3.0`
-- `supabase 2.90.0`
+```bash
+node --version
+pnpm --version
+docker --version
+supabase --version
+```
+
+Wymagania Node i wersja pnpm sa zapisane w `package.json`.
 
 ## 2. Mental model - czego sie nie bac
 
@@ -49,13 +53,18 @@ Bezpieczne komendy diagnostyczne:
 - `supabase --version`
 - `pnpm lint`
 - `pnpm typecheck`
-- `pnpm test`
 - `supabase status`
 - `supabase db lint --local`
 - `docker ps`
 
 To sa komendy, ktore normalnie nie psuja projektu.
 Najwyzej powiedza Ci, ze czegos brakuje albo cos nie dziala.
+
+`pnpm test` obejmuje testy integracyjne i security, ktore zapisuja dane w
+skonfigurowanej bazie. `pnpm test:e2e` takze mutuje dane. Przed uruchomieniem
+potwierdz lokalny adres Supabase w konfiguracji srodowiska. Przed powrotem do
+manual QA odtworz baseline przez `pnpm seed:baseline-reset`, a potem uruchom
+`pnpm qa:baseline-status`.
 
 Komendy, ktore zmieniaja tylko lokalne srodowisko developerskie:
 
@@ -192,7 +201,7 @@ Znaczenie:
   - ustawia wspolne haslo lokalne dla tych kont
   - nie odpala jeszcze samego SQL seedu
 - `pnpm seed:baseline-sql`
-  - automatycznie odpala `supabase/seeds/001_baseline_reference_seed.sql` przez Supabase CLI
+  - odpala `supabase/seeds/001_baseline_reference_seed.sql` przez `docker exec ... psql` w lokalnym kontenerze bazy
   - zaklada, ze wymagane konta `auth.users` sa juz gotowe
 - `pnpm seed:baseline-reset`
   - robi pelny lokalny rebuild baseline: reset bazy, bootstrap `auth.users`, odpalenie SQL seedu
@@ -210,6 +219,7 @@ Znaczenie:
   - zwraca niezerowy exit code, jesli baseline nie jest jeszcze kompletny
   - podpowiada kolejny krok: bootstrap kont, rerun SQL seedu albo start smoke passa
   - ignoruje lokalny orchard performance fixture `PERF`, ale nadal wykrywa zabrudzenia canonical baseline
+  - odczytuje tabele stronicami w stabilnej kolejnosci `id`, wiec dane `PERF` albo dane testowe powyzej limitu strony API nie ukrywaja rekordow baseline
   - jesli widzisz liczby wieksze od referencyjnych w canonical baseline, narzedzie zasugeruje `pnpm seed:baseline-reset`, bo lokalna baza jest zabrudzona po testach albo recznej pracy
 
 Najbezpieczniejszy zestaw po zmianach:
@@ -508,23 +518,24 @@ Dlaczego ostroznie:
 - `docker stop` / `docker rm`
   - zmieniaja stan lokalnych kontenerow i moga zatrzymac uslugi, na ktorych pracujesz
 
-## 15. Co zostalo zweryfikowane teraz
+## 15. Diagnoza dostepu do lokalnego stacku
 
-Zweryfikowane lokalnie z tego srodowiska:
+Dostep do Dockera i portow localhost zalezy od biezacego srodowiska; nie zakladaj
+ograniczen na podstawie poprzednich sesji. Sprawdz `docker ps`, `supabase status`
+i `pnpm qa:baseline-status`. Oddziel blad uruchomienia uslug od bledu migracji
+lub niespojnosci seedu.
 
-- `node` jest zainstalowany
-- `pnpm` jest zainstalowany
-- `docker` jest zainstalowany
-- `supabase` jest zainstalowany
+Jesli reset zatrzyma sie na `Initialising schema` przed migracjami projektu,
+sprawdz logi lokalnych kontenerow. `supabase db reset --local --no-seed --debug`
+moze pomoc w diagnozie; debug logi zachowaj lokalnie, bo moga zawierac dane
+polaczenia. Po udanym resecie wykonaj bootstrap kont i seed SQL albo ponownie
+pelny workflow `pnpm seed:baseline-reset`.
 
-Ograniczenia tej sesji:
-
-- nie mam pelnego dostepu do Twojego lokalnego Dockera z tego sandboxa
-- dlatego nie moge wiarygodnie potwierdzic `docker ps` ani `supabase status`
-- probe `curl` pod `localhost:54323` z tej sesji nie udalo sie nawiazac
-
-To nie musi znaczyc, ze u Ciebie to nie dziala.
-Jesli Ty widzisz Supabase Studio w przegladarce, to lokalny stack najpewniej jest uruchomiony poprawnie.
+GitHub Actions uruchamia wlasny lokalny Supabase na runnerze i pobiera z niego
+adres oraz klucze testowe. Przed `pnpm test` sprawdza schema przez
+`supabase db lint --local --fail-on error`, a nastepnie odtwarza i sprawdza
+baseline. Testy Playwright uruchamiamy poleceniem `pnpm test:e2e` jako czesc
+lokalnego gate'u.
 
 ## 16. Najprostsza rekomendacja na teraz
 

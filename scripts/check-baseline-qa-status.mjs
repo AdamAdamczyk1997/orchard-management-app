@@ -11,16 +11,30 @@ import {
 } from "./shared/local-supabase.mjs";
 
 async function selectRows(adminClient, table, columns) {
-  const { data, error } = await adminClient.from(table).select(columns);
+  const rows = [];
+  const pageSize = 1000;
 
-  if (error) {
-    throw error;
+  while (true) {
+    const { data, error } = await adminClient
+      .from(table)
+      .select(columns)
+      .order("id", { ascending: true })
+      .range(rows.length, rows.length + pageSize - 1);
+
+    if (error) {
+      throw error;
+    }
+
+    // Continue to an empty page even if the API's row cap is below pageSize.
+    if (!data?.length) {
+      return rows;
+    }
+
+    rows.push(...data);
   }
-
-  return data ?? [];
 }
 
-async function fetchBaselineQaSnapshot(adminClient) {
+export async function fetchBaselineQaSnapshot(adminClient) {
   const [authUsers, profiles, orchards, memberships, plots, varieties, trees, activities, activityScopes, activityMaterials, harvestRecords] =
     await Promise.all([
       listAllAuthUsers(adminClient),

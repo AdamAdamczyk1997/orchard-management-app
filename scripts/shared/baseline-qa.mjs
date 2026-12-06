@@ -213,7 +213,7 @@ export function evaluateBaselineQaReadiness(snapshot) {
     status: orchardCountMismatch.length === 0 ? "pass" : "fail",
     summary:
       orchardCountMismatch.length === 0
-        ? "Oba orchardy maja oczekiwane rozklady danych."
+        ? "Wszystkie sady baseline maja oczekiwane rozklady danych."
         : "Rozklad danych per orchard nie zgadza sie z baseline.",
     details: orchardCountMismatch,
   });
