@@ -78,6 +78,11 @@ Ten dokument opisuje minimalna strategie bezpieczenstwa dostepu do danych dla ap
 - po pierwszym logowaniu bez aktywnego membership system wymusza onboarding i `createOrchard`
 - onboarding moze zapisac `profiles.orchard_onboarding_dismissed_at`, ale nie omija wymogu utworzenia pierwszego orchard
 - `setActiveOrchard` zmienia tylko kontekst pracy sesji; nie zmienia ownership danych w bazie
+- `next` / `return_to` sa niezaufanymi celami przekierowania. Wspolny
+  `normalizeNextPath()` dopuszcza tylko lokalne sciezki; odrzuca adresy
+  zewnetrzne, `//`, backslash oraz tab/newline, ktore parser URL moze
+  zinterpretowac jako adres zewnetrzny. Dotyczy to takze
+  `GET /auth/sync-active-orchard`.
 
 ## 6. Funkcje pomocnicze pod RLS
 
