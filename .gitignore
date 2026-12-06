@@ -8,6 +8,10 @@
 # misc
 .DS_Store
 *.pem
+.~lock.*#
+
+# local Supabase CLI metadata
+/supabase/.temp/
 
 # debug
 npm-debug.log*
