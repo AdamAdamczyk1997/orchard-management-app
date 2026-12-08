@@ -244,6 +244,7 @@ Start here for Tree Inventory import:
 - `lib/tree-inventory-import/`
 - `supabase/migrations/037_create_tree_inventory_import_staging.sql`
 - `supabase/migrations/038_create_tree_inventory_confirm_rpc.sql`
+- `supabase/migrations/039_guard_tree_inventory_confirm_plot_status.sql`
 - `lib/orchard-data/dashboard.ts`
 - `lib/orchard-data/export.ts`
 

@@ -9,6 +9,7 @@
 - `incremental_create`;
 - `reject` conflict strategy;
 - owner/`super_admin` variety resolution and confirm;
+- up to 5 MiB per XLSX workbook;
 - up to 1k expanded positions per import.
 
 Workers can download templates, upload workbooks and review preview results, but
@@ -33,6 +34,11 @@ Use these files for future maintenance, support and scoped follow-up work:
   refactoring parser, normalizer, preview, resolution or confirm.
 - [phase_10_release_readiness.md](./phase_10_release_readiness.md) - user
   workflow, support/troubleshooting, rollback/recovery and manual QA checklist.
+- [Instrukcja inwentaryzacji nasadzen](./Instrukcja_inwentaryzacji_nasadzen_po_review.docx)
+  - saved Word snapshot of the user instructions in final review.
+- [workbook_instruction_review.md](./workbook_instruction_review.md) - comparison
+  with the implemented workflow and the open reviewer question for
+  `different_variety`.
 - [future_snapshot_update_import_plan.md](./future_snapshot_update_import_plan.md) -
   proposed plan for a separate future Excel flow that can update existing trees
   without weakening the create-only `tree_inventory_v1` import.
@@ -67,6 +73,7 @@ this directory, use the current code/tests and this active directory first.
 - `lib/tree-inventory-import/`
 - `supabase/migrations/037_create_tree_inventory_import_staging.sql`
 - `supabase/migrations/038_create_tree_inventory_confirm_rpc.sql`
+- `supabase/migrations/039_guard_tree_inventory_confirm_plot_status.sql`
 
 ## Important Tests
 
@@ -82,4 +89,5 @@ this directory, use the current code/tests and this active directory first.
 - `tests/security/tree-inventory-import-rls.spec.ts`
 - `tests/e2e/tree-inventory-import-full-cycle.spec.ts`
 - `tests/e2e/tree-inventory-import.spec.ts`
+- `tests/e2e/tree-inventory-upload-limits.spec.ts`
 - `tests/performance/tree-inventory-import-performance.spec.ts`

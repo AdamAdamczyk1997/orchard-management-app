@@ -235,6 +235,16 @@ Rekomendowana kolejnosc plikow:
 - owner-only dodawanie lub reaktywacja membership po emailu przez `invite_orchard_member_by_email(...)`
 - transakcyjny zapis `activities + activity_scopes + activity_materials`
 
+### Delivered in later orchard slices
+
+- `035_create_harvest_location_report_rpc.sql` i
+  `036_create_harvest_list_page_rpcs.sql` wprowadzaja harvest read models.
+- `037_create_tree_inventory_import_staging.sql`,
+  `038_create_tree_inventory_confirm_rpc.sql` i
+  `039_guard_tree_inventory_confirm_plot_status.sql` obsluguja staging i
+  transakcyjny confirm `tree_inventory_v1`, z blokada zapisu po archiwizacji
+  dzialki.
+
 ### Deferred beyond baseline and immediate security follow-up
 
 - attachments and storage metadata

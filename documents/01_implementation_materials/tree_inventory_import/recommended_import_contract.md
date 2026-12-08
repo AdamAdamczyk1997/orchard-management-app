@@ -18,6 +18,7 @@ Aktualny kod source of truth:
 - `lib/tree-inventory-import/confirm.server.ts`
 - `supabase/migrations/037_create_tree_inventory_import_staging.sql`
 - `supabase/migrations/038_create_tree_inventory_confirm_rpc.sql`
+- `supabase/migrations/039_guard_tree_inventory_confirm_plot_status.sql`
 
 Przy polach odmian nalezy uwzgledniac `variety` reference z `status`,
 `raw_name`, `raw_variety_id` i `resolved_variety_id`; stare pola
@@ -34,12 +35,19 @@ MVP importu jest waski:
 - input pracownika opisuje ciagle segmenty rzedow;
 - confirm materializuje pojedyncze rekordy `trees`;
 - konflikty z aktywnymi drzewami blokuja confirm;
+- pobranie szablonu, preview i nowy zapis przez confirm wymagaja
+  niezarchiwizowanej dzialki.
+  Preview sprawdza przynaleznosc dzialki i aktualne `layout_type=rows`.
+  Confirm sprawdza archiwizacje wewnatrz transakcji, a przypisanie danych do
+  sadu jest dodatkowo egzekwowane przez constraints i triggery;
 - preview jest obowiazkowy;
 - confirm ponownie uruchamia walidacje;
 - confirm jest all-or-nothing;
 - importer nie tworzy automatycznie nowych odmian bez jawnej decyzji w preview;
 - missing positions nie sa zapisywane jako `trees`;
 - brak rekordu w pliku nie zmienia istniejacego drzewa;
+- limit rozmiaru pliku XLSX wynosi 5 MiB. Limit zadania Server Action
+  uwzglednia dodatkowo narzut formularza multipart;
 - MVP limituje jeden import do 1k expanded positions; wieksze kwatery nalezy
   dzielic na mniejsze importy;
 - `exceljs@4.4.0` jest wybrana server-side dependency do XLSX.
@@ -48,13 +56,13 @@ MVP importu jest waski:
 
 | Arkusz | Obecna rola MVP | Cel | Dane juz obslugiwane przez DB | Dane wymagajace rozbudowy | Uwagi |
 |---|---:|---|---|---|---|
-| `INSTRUKCJA` | generated, read-only | Instrukcje dla pracownika, przyklady segmentow, znaczenie brakow i wyjatkow | Brak, arkusz informacyjny | Brak | Generowany i zablokowany |
+| `INSTRUKCJA` | generated, read-only | Instrukcje dla pracownika, przyklady segmentow, znaczenie brakow i wyjatkow | Brak, arkusz informacyjny | Brak | Generowany i zablokowany, wymagana obecnosc |
 | `METADANE` | generated, hidden | Kontekst pliku i kontraktu | `orchard_id`, `plot_id`, nazwy/kody jako lookup; staging zapisuje `file_hash`, `normalized_hash`, `import_id` i confirm metadata | Brak dla v1 MVP | Techniczne pola sa ukryte/zablokowane i zawsze rewalidowane server-side |
-| `RZEDY` | optional/future | Deklaracja spodziewanych zakresow pozycji per row | Plot-level defaults istnieja, ale row entity nie | Per-row length, direction, spacing, GPS | Nie jest wymagany przez obecny parser |
+| `RZEDY` | future | Deklaracja spodziewanych zakresow pozycji per row | Plot-level defaults | Row entity, per-row length, direction, spacing, GPS | Aktualny generator pomija arkusz, parser go ignoruje |
 | `OBECNE_NASADZENIA` | generated, visible reference | Widoczny kontekst istniejacych aktywnych drzew na wybranej dzialce | `trees`, `varieties`, `plots` | Editable update/snapshot mode | Tylko do podgladu; parser/import ignoruje arkusz |
 | `WOLNE_ZAKRESY` | generated, visible reference | Widoczny kontekst potencjalnych wolnych miejsc | `plots.default_row_count`, `plots.default_trees_per_row`, `trees` | Per-row length entity, sekcje, update/snapshot mode | Tylko do podgladu; parser/import ignoruje arkusz |
 | `NASADZENIA` | user input, parsed | Ciagle jednorodne segmenty | `trees` po materializacji, `varieties`, `plots`, staging source rows/positions | Przyblizony rok/range jako struktura finalnego tree modelu | Glowny arkusz create-only importu |
-| `WYJATKI` | user input, parsed | Braki, pojedyncze odstepstwa, stan/variety override | Czesciowo przez brak rekordu, `condition_status`, `notes`, staging source rows/positions | Permanent station, explicit missing status | MVP: pojedyncze pozycje |
+| `WYJATKI` | user input, parsed | Braki, pojedyncze odstepstwa, stan/variety override | Czesciowo przez brak rekordu, `condition_status`, `notes`, staging source rows/positions | Permanent station, explicit missing status | Wymagana obecnosc arkusza, uzupelniamy tylko wiersze z wyjatkami |
 | `SLOWNIKI` | generated, hidden | Plot/variety/status/layout lists | Aktualna baza aktywnego orchard | Aliasy/canonical species jesli potrzebne | Generowany z bazy |
 
 ## Aktualny uklad wygenerowanego szablonu
@@ -80,7 +88,7 @@ glownego widoku dla pracownika:
 - puste wiersze nie sa materializowane w XLSX; walidacje sa zapisane jako
   zakresy od row 5 do limitow MVP.
 
-## `METADANE` - proponowane kolumny
+## `METADANE` - pola szablonu
 
 | Kolumna | Wymagane | Edycja usera | Zrodlo | Mapowanie | Uwagi |
 |---|---:|---|---|---|---|
@@ -90,108 +98,113 @@ glownego widoku dla pracownika:
 | `generated_by_profile_id` | tak | hidden locked | aplikacja | audit | nie source of auth |
 | `orchard_id` | tak | hidden locked | aplikacja | active orchard check | confirm porownuje z resolverem |
 | `orchard_name` | tak | locked | baza | display only | dla czlowieka |
-| `plot_id` | tak | hidden locked | baza | `trees.plot_id` | preferowany technical key |
-| `plot_code` | tak, jesli istnieje | locked/list | baza | lookup | fallback `plot_name` |
+| `plot_id` | tak | hidden locked | baza | `trees.plot_id` | Podstawa odczytu dzialki, rewalidowana w active orchard |
+| `plot_code` | generowane | locked | baza | display | Pole opisowe |
 | `plot_name` | tak | locked | baza | display only | dla instrukcji |
 | `plot_layout_type` | tak | locked | baza | validation | MVP: `rows` |
 | `import_mode` | tak | locked | produkt | import behavior | MVP `incremental_create`; update/snapshot sa future docs |
 | `allow_new_varieties` | tak | locked | produkt | behavior | `false`; nowe odmiany wymagaja jawnego `create_new` w preview |
 | `conflict_strategy` | tak | locked | produkt | behavior | MVP `reject` |
 
-## `RZEDY` - proponowane kolumny
+## `RZEDY` - przyszly arkusz
 
-| Kolumna | Wymagane | Mapowanie | Obecny support | Uwagi |
-|---|---:|---|---|---|
-| `row_key` | nie | import-only | nie | Stabilny identyfikator w pliku |
-| `section_name` | nie | `trees.section_name` | tak | Nie wchodzi do unique location |
-| `row_number` | tak | `trees.row_number` | tak | Musi byc positive int |
-| `expected_from_position` | nie | import validation | nie jako DB field | Domyslnie 1 |
-| `expected_to_position` | nie | import validation | nie jako DB field | Pomaga wykrywac luki |
-| `row_notes` | nie | import-only albo notes | czesciowo | Nie ma row table |
+Kontrakt MVP korzysta z zakresow wpisanych w `NASADZENIA`. Proponowany arkusz
+`RZEDY` moze kiedys opisac `row_key`, `section_name`, `row_number`,
+`expected_from_position`, `expected_to_position` i `row_notes`. Deklaracja
+osobnych granic i uwag do rzedow wymaga decyzji o walidacji.
 
-Na MVP arkusz `RZEDY` nie powinien byc wymagany, jesli `NASADZENIA` zawiera komplet zakresow. Moze jednak poprawic walidacje brakow.
+## `NASADZENIA` - wartosci wiersza
 
-## `NASADZENIA` - proponowane kolumny
+Parser wymaga technicznych kolumn w wierszu naglowka. Tabela opisuje wymagania
+dla wartosci w komorkach.
 
 | Kolumna | Wymagane | Typ | Mapowanie | Uwagi |
 |---|---:|---|---|---|
-| `segment_key` | tak | text | import-only | Stable key do wyjatkow i raportu |
-| `plot_code` | tak | text/list | lookup `plots` | Dla one-plot MVP moze byc locked |
+| `segment_key` | nie | text | import-only | Normalizer nadaje `S1`, `S2` itd., gdy komorka jest pusta |
+| `plot_code` | generowane | text | display | Cel importu wyznacza `METADANE.plot_id` |
 | `section_name` | nie | text | `trees.section_name` | Etykieta, nie unique axis |
 | `row_number` | tak | integer | `trees.row_number` | Positive int |
 | `from_position` | tak | integer | expand to `trees.position_in_row` | Positive int |
 | `to_position` | tak | integer | expand to `trees.position_in_row` | `to >= from` |
 | `species` | tak | list/text | `trees.species`, `varieties.species` check | Preferowac slownik |
-| `variety_id` | tak dla known | hidden | `trees.variety_id` | Najbezpieczniejszy key |
-| `variety_name` | tak dla known | list/display | display + validation | Nie jako authority |
+| `variety_id` | nie | hidden | `trees.variety_id` | Dla `known` preview weryfikuje ID lub dopasowuje nazwe i gatunek wewnatrz active orchard |
+| `variety_name` | tak dla `known` i `new_candidate` | list/text | display + validation | Preview sprawdza aktualny katalog odmian |
 | `variety_confidence` | tak | enum | import behavior | `known`, `unknown`, `uncertain`, `new_candidate` |
-| `condition_status` | tak | enum | `trees.condition_status` | MVP: `new`, `good`, `warning`, `critical`; `removed` tylko wyjatki/deactivate |
+| `condition_status` | tak | enum | `trees.condition_status` | `new`, `good`, `warning`, `critical`, `removed`. Confirm zapisuje nowe drzewo w stanie `removed` jako nieaktywne |
 | `planted_at` | nie | date | `trees.planted_at` | Tylko dokladna data |
 | `planted_year` | nie | integer | notes/import-only | Nie ma natywnego field |
 | `planted_year_from` | nie | integer | notes/import-only | Dla "okolo 2015-2017" |
 | `planted_year_to` | nie | integer | notes/import-only | Dla zakresu |
 | `rootstock` | nie | text/list | `trees.rootstock` | Free text |
 | `pollinator_info` | nie | text | `trees.pollinator_info` | Free text |
-| `location_verified` | nie | boolean | `trees.location_verified` | Default `false` albo decyzja |
+| `location_verified` | nie | boolean | `trees.location_verified` | Default `false` |
 | `notes` | nie | text | `trees.notes` | Takze raw uncertain data |
 
-## `WYJATKI` - proponowany model
+## `WYJATKI` - wartosci wiersza
 
-MVP powinien zaczac od pojedynczych pozycji. Zakresowe wyjatki mozna dodac pozniej, po ustaleniu zasad overlap.
+Kazdy wyjatek obejmuje jedna pozycje. Normalizer wyszukuje cel po numerze
+rzedu i pozycji w dzialce i blokuje dwa wyjatki na tej samej pozycji.
 
 | Kolumna | Wymagane | Typ | Mapowanie | Uwagi |
 |---|---:|---|---|---|
-| `exception_key` | tak | text | import-only | Stable row id |
-| `segment_key` | nie | text | import validation | Link do segmentu |
-| `plot_code` | tak | text/list | lookup `plots` | Locked dla one-plot |
-| `section_name` | nie | text | `trees.section_name` albo validation | Musi byc zgodne z segmentem, jesli wymagane |
+| `exception_key` | nie | text | import-only | Normalizer nadaje `E1`, `E2` itd., gdy komorka jest pusta |
+| `segment_key` | nie | text | import-only | Referencja techniczna, lokalizacja wyznacza cel wyjatku |
+| `plot_code` | generowane | text | display | Cel importu wyznacza `METADANE.plot_id` |
+| `section_name` | nie | text | `trees.section_name` | Etykieta, pozycja w segmencie zachowuje jego sekcje |
 | `row_number` | tak | integer | location | Positive int |
 | `position_in_row` | tak | integer | location | MVP single position |
 | `exception_type` | tak | enum | behavior | Patrz slownik ponizej |
-| `species` | warunkowo | text/list | `trees.species` | Wymagane dla replacement/different_variety |
+| `species` | warunkowo | text/list | `trees.species` | Potrzebne dla `replacement` poza segmentem i przy zmianie gatunku |
 | `variety_id` | warunkowo | hidden | `trees.variety_id` | Jak w nasadzeniach |
 | `variety_name` | warunkowo | list/display | display | Jak w nasadzeniach |
+| `variety_confidence` | tak | enum | import behavior | Normalizer waliduje pewnosc takze w wierszu wyjatku |
 | `condition_status` | warunkowo | enum | `trees.condition_status` | Dla condition override |
 | `planted_at` | nie | date | `trees.planted_at` | Dla replacement |
+| `planted_year`, `planted_year_from`, `planted_year_to` | nie | integer | notes/import-only | Przyblizony rok lub zakres |
 | `rootstock` | nie | text | `trees.rootstock` | Dla replacement |
+| `pollinator_info` | nie | text | `trees.pollinator_info` | Pole techniczne |
+| `location_verified` | nie | boolean | `trees.location_verified` | Pole techniczne |
 | `notes` | nie | text | `trees.notes` albo final report | Opis decyzji |
 
-Proponowany `exception_type`:
+Wspierane wartosci `exception_type` obejmuja ponizsze przypadki.
 
 - `missing_tree` - w segmencie nie ma drzewa; MVP nie tworzy rekordu `tree`.
 - `different_variety` - jedna pozycja ma inna variety/species niz segment.
 - `condition_override` - jedna pozycja ma inny stan niz segment.
-- `dead_tree` - wymaga decyzji mapowania na `critical`/`removed`.
-- `replacement` - dosadzenie/inne drzewo na pozycji; wymaga konflikt strategy.
+- `dead_tree` - tworzy drzewo w stanie `critical`.
+- `replacement` - opisuje inne drzewo na danej pozycji i moze wystapic
+  poza segmentem. Konflikt z aktywnym drzewem blokuje import.
 - `notes_only` - tylko informacja terenowa.
 
-## `SLOWNIKI` - proponowane listy
+## `SLOWNIKI` - dane szablonu
 
-Arkusz powinien byc generowany z aktualnej bazy i ustawien aplikacji:
+Generator tworzy arkusz z aktualnej bazy i ustawien aplikacji.
 
-- `plots`: `plot_id`, `plot_code`, `plot_name`, `layout_type`, `status`.
+- Wybrana dzialka: `plot_id`, `plot_code`, `plot_name`, `plot_layout_type`, `plot_status`.
 - `varieties`: `variety_id`, `species`, `name`.
 - `species_presets`: `apple`, `pear`, `plum`, `cherry`, plus orchard-local species z odmian.
 - `condition_statuses`: `new`, `good`, `warning`, `critical`, `removed`.
 - `variety_confidences`: `known`, `unknown`, `uncertain`, `new_candidate`.
 - `exception_types`: jak wyzej.
-- `conflict_strategies`: MVP `reject`.
+- `boolean`: `true`, `false`.
 
-Listy dzialek i odmian moga bezpiecznie znalezc sie w pliku generowanym dla aktywnego orchard, ale IDs powinny byc w ukrytych/zablokowanych kolumnach. Trzeba traktowac plik jako dane potencjalnie nieaktualne i rewalidowac przy preview/confirm.
+Ukryte identyfikatory sluza do odczytu kontekstu. Preview i confirm weryfikuja
+biezacy stan bazy.
 
 ## Kanoniczny JSON po normalizacji
 
-Aktualny ksztalt wewnetrzny:
+Przyklad przedstawia segment z dwiema pozycjami i wyjatkiem na drugiej
+pozycji. Pominieto opcjonalne pola kontekstu i dodatkowe dane zrodlowe.
 
 ```json
 {
   "xlsx_contract_version": "tree_inventory_v1",
   "canonical_contract_version": "tree_inventory_v1",
   "import_id": null,
-  "file_hash": "sha256:...",
+  "file_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "generated_context": {
-    "orchard_id": "uuid",
-    "plot_id": "uuid",
+    "orchard_id": "90000000-0000-4000-8000-000000000001",
+    "plot_id": "92000000-0000-4000-8000-000000000002",
     "plot_code": "SAD-01",
     "plot_layout_type": "rows"
   },
@@ -207,22 +220,23 @@ Aktualny ksztalt wewnetrzny:
         "row_number": 12,
         "row_key": "S1"
       },
+      "segment_key": "S1",
       "location": {
-        "plot_id": "uuid",
+        "plot_id": "92000000-0000-4000-8000-000000000002",
         "section_name": null,
         "row_number": 3,
         "from_position": 1,
-        "to_position": 10
+        "to_position": 2
       },
       "tree_defaults": {
         "species": "Apple",
-        "variety_id": "uuid",
+        "variety_id": "93000000-0000-4000-8000-000000000003",
         "variety_name": "Szampion",
         "variety": {
           "status": "known",
           "raw_name": "Szampion",
-          "raw_variety_id": "uuid",
-          "resolved_variety_id": "uuid"
+          "raw_variety_id": "93000000-0000-4000-8000-000000000003",
+          "resolved_variety_id": "93000000-0000-4000-8000-000000000003"
         },
         "condition_status": "good",
         "planted_at": null,
@@ -247,15 +261,20 @@ Aktualny ksztalt wewnetrzny:
         "row_number": 5,
         "row_key": "E1"
       },
+      "exception_key": "E1",
       "segment_key": "S1",
       "location": {
-        "plot_id": "uuid",
+        "plot_id": "92000000-0000-4000-8000-000000000002",
         "section_name": null,
         "row_number": 3,
-        "position_in_row": 6
+        "position_in_row": 2
       },
       "exception_type": "missing_tree",
-      "override": {}
+      "override": {
+        "raw_values": {
+          "exception_type": "missing_tree"
+        }
+      }
     }
   ],
   "expanded_positions": [
@@ -268,7 +287,7 @@ Aktualny ksztalt wewnetrzny:
       "segment_key": "S1",
       "exception_key": null,
       "location": {
-        "plot_id": "uuid",
+        "plot_id": "92000000-0000-4000-8000-000000000002",
         "section_name": null,
         "row_number": 3,
         "position_in_row": 1
@@ -276,13 +295,13 @@ Aktualny ksztalt wewnetrzny:
       "planned_action": "create_tree",
       "tree": {
         "species": "Apple",
-        "variety_id": "uuid",
+        "variety_id": "93000000-0000-4000-8000-000000000003",
         "variety_name": "Szampion",
         "variety": {
           "status": "known",
           "raw_name": "Szampion",
-          "raw_variety_id": "uuid",
-          "resolved_variety_id": "uuid"
+          "raw_variety_id": "93000000-0000-4000-8000-000000000003",
+          "resolved_variety_id": "93000000-0000-4000-8000-000000000003"
         },
         "condition_status": "good",
         "planted_at": null,
@@ -290,6 +309,13 @@ Aktualny ksztalt wewnetrzny:
         "pollinator_info": null,
         "location_verified": false,
         "notes": null
+      },
+      "import_only": {
+        "variety_confidence": "known",
+        "planted_year": null,
+        "planted_year_from": 2015,
+        "planted_year_to": 2017,
+        "raw_values": {}
       }
     },
     {
@@ -301,13 +327,22 @@ Aktualny ksztalt wewnetrzny:
       "segment_key": "S1",
       "exception_key": "E1",
       "location": {
-        "plot_id": "uuid",
+        "plot_id": "92000000-0000-4000-8000-000000000002",
         "section_name": null,
         "row_number": 3,
-        "position_in_row": 6
+        "position_in_row": 2
       },
       "planned_action": "skip_missing",
-      "tree": null
+      "tree": null,
+      "import_only": {
+        "variety_confidence": "known",
+        "planted_year": null,
+        "planted_year_from": 2015,
+        "planted_year_to": 2017,
+        "raw_values": {
+          "exception_type": "missing_tree"
+        }
+      }
     }
   ],
   "diagnostics": []
@@ -316,9 +351,9 @@ Aktualny ksztalt wewnetrzny:
 
 `import_id` jest `null` w canonical JSON tworzonym przez normalizer. Wlasciwy
 `inventory_imports.id`, `confirm_token_hash` i poczatkowy `confirm_version`
-powstaja dopiero przy staging preview. Parser source metadata moze miec hash w
-postaci `sha256:<hex>`, natomiast `inventory_imports.file_hash` przechowuje
-znormalizowany 64-znakowy hex zgodny z constraintem DB.
+powstaja dopiero przy staging preview. Parser zapisuje SHA-256 bajtow XLSX
+w postaci `sha256:<hex>`. Dla uploadu staging liczy drugi SHA-256 z tego
+tekstu i przechowuje 64-znakowy wynik w `inventory_imports.file_hash`.
 Canonical `planned_action=skip_missing` jest mapowane w preview do stagingowego
 `inventory_import_positions.planned_action=missing_tree`.
 
@@ -341,8 +376,8 @@ Canonical `planned_action=skip_missing` jest mapowane w preview do stagingowego
 | `notes` | `trees.notes` | Miejsce na import-only explanation w MVP |
 | `import_id` | `inventory_imports.id` | Nadawane przy staging preview; canonical payload ma `import_id=null` przed zapisem |
 | `source.row_number` | `inventory_import_source_rows.source_row_number` | Row provenance dla segmentow i wyjatkow |
-| `file_hash` | `inventory_imports.file_hash` | SHA-256 oryginalnego pliku; same bytes XLSX nie sa przechowywane |
-| `normalized_hash` | `inventory_imports.normalized_hash` | Liczony ze stabilizowanego canonical payload |
+| `file_hash` | `inventory_imports.file_hash` | Hash pliku ze zrodla. Dla uploadu przechowywany hash tekstu `sha256:<hex>`. Staging pomija oryginalne bajty XLSX |
+| `normalized_hash` | `inventory_imports.normalized_hash` | Upload przekazuje ten sam hash zrodla. Wywolanie preview bez jawnej wartosci haszuje stabilnie serializowany canonical JSON |
 | `confirm_token` | `inventory_imports.confirm_token_hash` | W DB przechowywany tylko hash tokenu |
 | `confirm_version` | `inventory_imports.confirm_version` | Inkrementowany po zmianach resolution, blokuje stale confirm |
 | `created_tree_mapping` | `inventory_import_created_trees` | Audit mapping staged position -> final `trees.id` |
@@ -417,7 +452,7 @@ Odpowiedzialnosc:
 Odpowiedzialnosc:
 
 - final revalidation przy confirm;
-- `can_write_orchard_operational_data`;
+- `can_manage_orchard` dla `owner` lub `super_admin`;
 - conflict check against current DB;
 - atomic insert dla v1 MVP; update/deactivate sa future-scope;
 - final report rows.
@@ -434,7 +469,7 @@ Odpowiedzialnosc:
 
 ## Preview i confirm
 
-Rekomendowany proces:
+Runtime przechodzi przez ponizsze kroki.
 
 ```text
 generate template
@@ -444,33 +479,28 @@ generate template
 -> normalize
 -> validate against current DB
 -> preview report
--> user fixes file or confirms
+-> user fixes and reuploads the file or resolves blocking candidates
+-> ready preview
 -> confirm revalidates
 -> DB transaction
 -> final report
 ```
 
-Preview powinien pokazac:
+Preview pokazuje liczbe pozycji po ekspansji, planowane rekordy drzew, braki,
+konflikty z aktywnymi drzewami, kontekst nieaktywnych drzew, grupy odmian
+i diagnostyke. Read model sprawdza wszystkie strony istniejacych drzew w
+rzedach objetych importem. O statusie decyduja wszystkie diagnostyki, a
+lista do 500 wynikow daje pierwszenstwo bledom.
 
-- liczbe segmentow;
-- liczbe pozycji po ekspansji;
-- liczbe drzew do utworzenia;
-- liczbe pozycji missing;
-- konflikty z aktywnymi drzewami;
-- nierozpoznane odmiany;
-- podejrzane aliasy/case/diacritics;
-- luki i overlap per row;
-- dane, ktore trafia tylko do `notes`;
-- projected counts per variety/species/condition.
-
-Confirm powinien:
+Confirm wykonuje ponizsze operacje.
 
 - wymagac aktualnej sesji;
 - ponownie rozwiazac active orchard;
 - ponownie sprawdzic `plot_id`;
+- zablokowac zatwierdzenie, jesli dzialke zarchiwizowano od czasu preview;
 - ponownie sprawdzic odmiany i konflikty;
 - wykonac all-or-nothing transaction;
-- zapisac finalny raport albo zwrocic go do UI.
+- zapisac finalny raport i zwrocic go do UI.
 
 ## Strategia konfliktow
 
@@ -479,7 +509,8 @@ MVP:
 - `reject` jako jedyna strategia confirm.
 - Konflikt to aktywne drzewo w `(plot_id,row_number,position_in_row)`.
 - Konflikt blokuje caly import.
-- Existing inactive/removed tree nie blokuje nowego drzewa, ale powinno pojawic sie w preview jako history context.
+- Istniejace nieaktywne drzewo w tej samej lokalizacji jest kontekstem
+  informacyjnym w preview i pozwala utworzyc nowy rekord.
 
 Pozniejsze strategie:
 
@@ -495,8 +526,9 @@ Kazda pozniejsza strategia wymaga osobnych testow, raportu i jasnej semantyki hi
 Obecny model staging:
 
 - `import_id` generowany przy upload;
-- `file_hash` liczony z oryginalnego pliku;
-- `normalized_hash` liczony z canonical JSON;
+- w sciezce uploadu `file_hash` i `normalized_hash` zawieraja ten sam
+  64-znakowy hash zrodla. Sa danymi audytowymi, a zmiana formatowania XLSX
+  moze zmienic obie wartosci;
 - `confirm_token` jest zwracany UI tylko po preview, a DB przechowuje
   `confirm_token_hash`;
 - `confirm_version` invaliduje stale preview po zmianach variety resolution;
@@ -504,9 +536,9 @@ Obecny model staging:
   jest uzyty;
 - final mapping jest zapisany w `inventory_import_created_trees`.
 
-Ponowne confirm dla juz potwierdzonego `import_id` zwraca utrwalony report
-zamiast tworzyc kolejne drzewa. Ponowny upload tego samego pliku nadal powinien
-byc oceniany przez aktualne konflikty DB i status stagingu.
+Ponowne confirm dla juz potwierdzonego `import_id` z poprawnym tokenem i
+wersja zwraca utrwalony report. Ponowny upload tworzy osobny preview i
+sprawdza aktualne konflikty DB. Hash nie sluzy do deduplikacji uploadow.
 
 ## Biblioteka XLSX
 
@@ -530,10 +562,12 @@ Kazdy blad/warning powinien miec:
   "severity": "error",
   "code": "TREE_LOCATION_CONFLICT",
   "message": "Position is already occupied by an active tree.",
-  "sheet": "NASADZENIA",
-  "row_number": 12,
-  "column": "from_position",
-  "raw_value": "1",
+  "source": {
+    "sheet": "NASADZENIA",
+    "row_number": 12,
+    "column": "from_position",
+    "raw_value": "1"
+  },
   "normalized_value": 1,
   "entity_refs": {
     "plot_id": "uuid",
@@ -546,7 +580,7 @@ Kazdy blad/warning powinien miec:
 Severity:
 
 - `error` blocks confirm.
-- `warning` allows confirm but must be visible.
+- `warning` can accompany a ready preview.
 - `info` explains normalization or import-only data.
 
 ## Decyzje zamkniete dla `tree_inventory_v1` MVP

@@ -3,14 +3,19 @@
 ## User workflow
 
 1. User opens `/trees/import` in the active orchard.
-2. User downloads a `tree_inventory_v1` template for one `rows` plot.
-3. Worker or owner fills `NASADZENIA` and optional `WYJATKI`.
+2. User downloads a `tree_inventory_v1` template for one non-archived
+   `rows` plot in the active orchard.
+3. User fills `NASADZENIA` and adds rows to `WYJATKI` when needed. Both
+   worksheets must remain in the workbook. `OBECNE_NASADZENIA` and
+   `WOLNE_ZAKRESY` are read-only references from the time of download.
 4. User uploads the XLSX workbook.
 5. Server parses XLSX, normalizes canonical JSON and stages preview data.
 6. Preview shows summary counts, diagnostics, active conflicts and variety
    candidate groups.
-7. Owner or `super_admin` resolves blocking candidate groups.
-8. Owner or `super_admin` confirms the staged import.
+7. An `owner` or `super_admin` with active orchard context resolves blocking
+   candidate groups.
+8. An `owner` or `super_admin` with active orchard context confirms the
+   staged import.
 9. Confirm creates final `trees`, optional explicitly approved `varieties`,
    created-tree audit mappings and the final confirm report.
 
@@ -27,13 +32,14 @@ Expected behavior:
 
 - `new_candidate` varieties are grouped in preview;
 - owner can mark candidates as `create_new`;
-- allowed `unknown`/`uncertain` groups can stay without `trees.variety_id`;
+- `unknown` groups are accepted automatically with no `trees.variety_id`.
+  An `uncertain` group requires a decision and can be kept unknown;
 - confirm creates explicitly approved varieties atomically with trees;
 - missing positions still create no `trees` records.
 
 ## Variety Resolution
 
-Supported owner actions:
+An `owner` or `super_admin` can resolve candidates in the active orchard.
 
 - `use_existing`: maps candidate positions to an orchard-local variety with the
   same species.
@@ -54,22 +60,29 @@ Guardrails:
 - Only `plot.layout_type=rows` is supported.
 - Import mode is `incremental_create`.
 - Conflict strategy is `reject`.
-- Max expanded positions per import: `1000`.
+- The maximum XLSX file size is 5 MiB. The Server Action limit is 6 MiB for
+  the entire multipart request. A request over the transport limit can
+  fail before file validation produces a preview message.
+- A single import supports up to 1,000 expanded positions, including
+  `missing_tree` positions and `replacement` entries outside a segment.
 - Larger plots should be split into smaller imports.
 - No full snapshot, `update_existing`, `deactivate_and_create`,
   multi-plot XLSX or permanent station model in MVP.
 - Stable 5k imports are tracked in
-  `documents/01_implementation_materials/tree_inventory_import/future_5k_import_hardening_plan.md`.
+  [future 5k import hardening](./future_5k_import_hardening_plan.md).
 
 ## Support And Troubleshooting
 
 | Symptom | Likely cause | Support response |
 |---|---|---|
-| Workbook is rejected before preview | Invalid XLSX, missing worksheet/header, unsupported contract or file too large | Ask user to download a fresh template and copy values into it |
+| Workbook is rejected before preview | Invalid XLSX, missing worksheet/header or unsupported contract | Ask user to download a fresh template and copy values into it |
+| Workbook is too large | XLSX exceeds 5 MiB or request exceeds the multipart limit | Remove oversized workbook content or split the workbook into separate imports |
+| Plot cannot be selected for download | Plot is archived, uses a layout outside `rows` or belongs to another orchard | Verify the active orchard and select an eligible plot |
+| Preview or confirm reports an archived plot | Plot was archived since the template was downloaded | Restore the intended plot or start with a template for an eligible plot |
 | Import exceeds position limit | More than 1k expanded positions | Ask user to split the plot into smaller row/position ranges |
 | Preview shows active conflicts | Active tree already exists at the same plot row/position | User must remove conflict from workbook or resolve existing tree data outside import |
 | Confirm button is disabled | Blocking diagnostics or unresolved candidate groups | Owner resolves candidates or fixes workbook and uploads again |
-| Worker sees preview but no confirm | Owner-only confirm policy | Owner or `super_admin` must confirm |
+| Worker sees preview with no confirm action | Confirm requires orchard management access | An `owner` or `super_admin` must confirm |
 | Confirm says preview is stale | Candidate resolution, token/version or DB state changed | Refresh preview/resolution and confirm again |
 | Candidate mapping fails | Target variety was deleted or belongs to another orchard/species | Reopen preview and map to a current orchard-local variety |
 
@@ -101,24 +114,22 @@ After an accidental confirmed import:
   operator-reviewed SQL recovery using the audit mapping;
 - do not rely on automatic rollback in MVP.
 
-## Manual QA Checklist
+## QA Coverage
 
-Browser QA coverage is currently automated through Playwright E2E and targeted
-integration/security tests.
+Run the current gate before release. The evidence below identifies the
+automated coverage for import behavior.
 
-| Scenario | Status | Evidence |
-|---|---|---|
-| Owner full import | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| First import into empty orchard | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| Owner resolves `new_candidate` and accepted unknown groups | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| Worker preview-only path | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| Outsider denied path | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| Revoked membership after preview | Passed via automation | `tests/security/tree-inventory-import-rls.spec.ts` |
-| Active orchard switch/access handling | Passed via automation | `tests/e2e/orchard-access.spec.ts` |
-| Invalid workbook | Passed via automation | `tests/e2e/tree-inventory-import.spec.ts` |
-| 1k accepted-limit import | Passed via benchmark | `tests/performance/tree-inventory-import-performance.spec.ts` |
-| Above-limit behavior | Passed via unit coverage | `tests/unit/tree-inventory-normalizer.spec.ts` |
-| `/trees`, PVO, focused row, variety locations, harvest/account export | Covered by regression gate | E2E/integration suites listed in Phase 10 report |
-
-Dedicated human browser exploratory QA remains optional before a wider rollout,
-but no untested MVP-critical scenario is known after the final Phase 10 gate.
+| Scenario | Evidence |
+|---|---|
+| Owner full import | `tests/e2e/tree-inventory-import.spec.ts` |
+| First import into empty orchard, PVO and variety locations | `tests/e2e/tree-inventory-import-full-cycle.spec.ts` |
+| Owner resolves `new_candidate`, automatically accepted `unknown` | `tests/e2e/tree-inventory-import.spec.ts` |
+| Worker preview-only path and outsider denied path | `tests/e2e/tree-inventory-import.spec.ts` |
+| Revoked membership | `tests/security/tree-inventory-import-rls.spec.ts` |
+| Active orchard switch and access handling | `tests/e2e/orchard-access.spec.ts` |
+| Archived plot before preview or confirm, transaction rollback and retry after restore | `tests/integration/tree-inventory-confirm.spec.ts` |
+| Invalid workbook | `tests/e2e/tree-inventory-import.spec.ts` |
+| Workbook over 1 MiB accepted and workbook over 5 MiB rejected | `tests/e2e/tree-inventory-upload-limits.spec.ts` |
+| Errors beyond the diagnostics display cap block confirm | `tests/integration/tree-inventory-preview.spec.ts` |
+| 1k accepted-limit import | `tests/performance/tree-inventory-import-performance.spec.ts` |
+| Above-limit positions rejected | `tests/unit/tree-inventory-normalizer.spec.ts` |

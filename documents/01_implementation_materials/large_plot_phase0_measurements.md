@@ -3,6 +3,12 @@
 Status: local measurement snapshots.
 Initial snapshot date: 2026-06-21.
 
+Reading note: this file preserves chronological measurements, including problems
+that were subsequently fixed. The large-plot plan is closed. For the latest
+harvest-list result, see `Harvest List Pagination Follow-Up Measurement` below;
+for current implementation status, use `documents/ui_implementation_map.md`.
+Earlier `Recommended Next Slice` sections are historical recommendations.
+
 ## Setup
 
 Commands used:

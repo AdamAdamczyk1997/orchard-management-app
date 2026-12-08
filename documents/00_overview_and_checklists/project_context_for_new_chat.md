@@ -239,6 +239,7 @@ Start here:
 For Tree Inventory import work:
 
 - `documents/01_implementation_materials/tree_inventory_import/README.md`
+- `documents/01_implementation_materials/tree_inventory_import/workbook_instruction_review.md`
 - `documents/01_implementation_materials/tree_inventory_import/recommended_import_contract.md`
 - `documents/01_implementation_materials/tree_inventory_import/test_scenarios.md`
 - `documents/01_implementation_materials/tree_inventory_import/phase_10_release_readiness.md`

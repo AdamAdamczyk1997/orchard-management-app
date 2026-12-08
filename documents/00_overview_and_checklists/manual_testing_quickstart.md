@@ -91,6 +91,8 @@ Na obecnym etapie mozna realnie testowac:
   - plot-aware guidance i walidacje zalezne od `layout_type`
   - batch create na `/trees/batch/new`
   - bulk deactivate na `/trees/batch/deactivate`
+  - import `tree_inventory_v1` na `/trees/import`: template XLSX, upload,
+    preview, rozstrzyganie odmian i zatwierdzenie do 1000 expanded positions
 - `settings`:
   - `profile`
   - export konta dla usera z aktywnym membership `owner`
@@ -515,6 +517,25 @@ Sprawdz:
   - confirmation jest osobnym kliknieciem i nie wykonuje physical delete
   - query nie zawiera zaufanego `orchard_id`
 
+### Po zmianach w imporcie `tree_inventory_v1`
+
+Sprawdz:
+
+- pobranie template dla jednej aktywnej dzialki `rows`
+- upload poprawnego XLSX i preview, takze dla pliku powyzej 1 MiB i do 5 MiB
+- komunikat walidacji dla pliku przekraczajacego 5 MiB
+- pierwszy import w sadzie bez odmian i drzew, z utworzona dzialka docelowa
+- `owner` / `super_admin`: rozstrzyganie odmian, confirm i zgodne liczniki drzew
+- `worker`: preview dostepny, rozstrzyganie odmian i confirm zablokowane
+- outsider i proba uzycia danych innego orchard: brak dostepu
+- konflikt zajetej pozycji i limit 1000 expanded positions, lacznie z brakami i
+  `replacement` poza segmentem
+- dla dzialki z ponad 1000 drzew porownaj `OBECNE_NASADZENIA` z danymi dzialki
+  i sprawdz, czy `WOLNE_ZAKRESY` omija znane zajete pozycje
+
+Szczegoly sa w [scenariuszach importu](../01_implementation_materials/tree_inventory_import/test_scenarios.md)
+i [notatce z porownania instrukcji](../01_implementation_materials/tree_inventory_import/workbook_instruction_review.md).
+
 ### Po zmianach w `activities`
 
 Sprawdz:
@@ -567,6 +588,7 @@ Sprawdz:
 
 Minimalny pass:
 
+- `supabase db lint --local`
 - `pnpm lint`
 - `pnpm typecheck`
 - `pnpm test`

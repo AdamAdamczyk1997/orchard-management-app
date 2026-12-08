@@ -44,6 +44,11 @@ Aktualnie wdrozone:
 - `security / RLS tests` dla `harvest_records`
 - `security / RLS tests` dla RPC i tabeli `bulk_tree_import_batches`
 - `unit tests` dla seeded QA readiness evaluator i referencyjnego baseline workflow
+- `unit tests` dla pelnego odczytu snapshotu QA powyzej limitu strony API,
+  ignorowania danych `PERF` i propagowania bledow kolejnych stron
+- `unit tests` i `E2E` dla bezpiecznych celow przekierowan `next`, w tym
+  backslash/tab/newline w `GET /auth/sync-active-orchard`
+- `E2E` dla transportu poprawnego XLSX powyzej 1 MiB i walidacji limitu 5 MiB
 
 Lokalizacja testow:
 
@@ -531,25 +536,17 @@ Scenariusze szczegolnie dobrze pokryte przez seed:
 
 ## 8. Checki w CI przed merge
 
-Minimalny zestaw:
+GitHub Actions uruchamia `pnpm lint` i `pnpm typecheck`, a nastepnie startuje
+lokalny Supabase na runnerze. Sprawdza schemat przez
+`supabase db lint --local --fail-on error`, odtwarza i weryfikuje baseline,
+po czym uruchamia `pnpm test` wraz z integration i security tests.
 
-- `typecheck`
-- `lint`
-- `unit tests`
-- `integration tests` dla krytycznych operacji
+Playwright jest czescia lokalnego gate'u. Po `pnpm test` odtworz baseline
+przez `pnpm seed:baseline-reset`, sprawdz `pnpm qa:baseline-status` i uruchom
+`pnpm test:e2e`. Testy scenariuszy `PERF` wymagaja dodatkowo
+`pnpm seed:large-plot-fixture`.
 
-Aktualnie uruchamiane lokalnie:
-
-- `supabase db lint`
-- `pnpm lint`
-- `pnpm typecheck`
-- `pnpm test`
-- `pnpm test:e2e`
-
-## 9. Decyzje operacyjne do domkniecia podczas wdrozenia
-
-Te decyzje nie blokuja startu implementacji, ale powinny zostac zamkniete przed stabilizacja CI i releasem:
-
-- Czy do testow integracyjnych uruchamiamy lokalne srodowisko Supabase czy mockujemy czesc warstwy danych.
-- Czy testy E2E beda od razu odpalane na kazdym PR, czy tylko na branchu release.
-- Jaki bedzie finalny zestaw seed danych dla lokalnego developmentu i testow.
+Przy weryfikacji buildu uruchom `pnpm build`, potem `pnpm start` i wykonaj
+`pnpm test:e2e` w drugiej konsoli. Lokalny Playwright uzyje juz dzialajacej
+instancji aplikacji. Flaga `--trace retain-on-failure` zachowuje slad
+nieudanego scenariusza takze bez ponowien.

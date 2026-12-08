@@ -1,5 +1,8 @@
 # Tree inventory import - test scenarios
 
+Scenariusze opisuja obecny kontrakt i przypadki do regresji. Testy powiazane
+z wdrozonymi scenariuszami sa wskazane w [release readiness](./phase_10_release_readiness.md).
+
 ## Istniejace testy i fixture do ponownego uzycia
 
 Najblizsze obecnemu importerowi sa:
@@ -40,8 +43,8 @@ Fixture:
 - Wiele odmian w jednym rzedzie: segmenty `1-10`, `11-25`, `26-50` nie koliduja.
 - Rozne gatunki w jednym rzedzie: dozwolone, jesli varieties/species match.
 - `from_position > to_position` daje error.
-- Pozycje 1, 2, 3, 7, 8 sa dozwolone jako luka albo warning zgodnie z decyzja.
-- Pozycja 200 bez 1-199 jest dozwolona technicznie, ale moze generowac warning.
+- Pozycje 1, 2, 3, 7, 8 sa dozwolone i daja `ROW_POSITION_GAP`.
+- Pierwsza opisana pozycja moze miec numer wyzszy niz 1.
 - Nakladajace sie segmenty w tym samym `plot,row,position` daja error przed DB.
 - Nakladajace sie segmenty z innym `section_name` nadal daja error dla obecnego modelu unique.
 
@@ -50,37 +53,37 @@ Fixture:
 - `missing_tree` w srodku segmentu usuwa pozycje z planned create.
 - `different_variety` nadpisuje species/variety dla jednej pozycji.
 - `condition_override` nadpisuje status dla jednej pozycji.
-- `dead_tree` wymaga skonfigurowanego mapowania; bez niego daje error.
-- Wyjatek poza zakresem segmentu daje error albo warning zgodnie z decyzja.
-- Dwa wyjatki na tej samej pozycji sa scalane tylko jesli kompatybilne.
-- Sprzeczne wyjatki na tej samej pozycji daja error.
+- `dead_tree` tworzy drzewo w stanie `critical`.
+- Wyjatek poza zakresem segmentu daje error. `replacement` moze opisac
+  pojedyncze drzewo poza segmentem i wlicza sie do limitu expanded positions.
+- Dwa wyjatki na tej samej pozycji daja `CONFLICTING_EXCEPTIONS`.
 
 ### Slowniki i matching
 
-- `variety_id` z ukrytej kolumny wygrywa nad display name.
-- `variety_id` spoza active orchard daje error.
-- `variety_name` inna niz display dla `variety_id` daje warning/error.
+- Preview korzysta z `variety_id` tylko wtedy, gdy ID wskazuje dostepna
+  odmiane w active orchard. Porownuje tez gatunek tej odmiany.
+- Bez pasujacego ID preview probuje dopasowac `known` wedlug gatunku i nazwy
+  z aktywnego katalogu.
+- Brak aktualnego dopasowania dla `known` daje `VARIETY_NOT_FOUND`.
 - Unknown variety z `variety_confidence=unknown` mapuje do `variety_id=null`.
-- Literowka w odmianie bez ID daje error albo candidate warning.
-- Case-only roznica (`Szampion` vs `szampion`) jest raportowana zgodnie z policy.
+- Literowka w nazwie `known` bez pasujacego ID daje `VARIETY_NOT_FOUND`.
+- Dopasowanie nazwy traktuje `Szampion` i `szampion` jako taka sama wartosc.
 - Diacritics variation (`Szampion` vs `Sampion`) nie jest auto-merged bez alias policy.
 - Species mismatch dla variety daje error.
 
 ### Daty i stan
 
 - Dokladne `planted_at` mapuje sie do date.
-- `planted_year` nie tworzy sztucznej daty bez policy.
-- `planted_year_from/to` z przyszloscia daje error albo warning zgodnie z policy.
-- Zakres roku szerszy niz limit daje warning/error zgodnie z policy.
-- `condition_status=removed` wymaga decyzji, czy tworzyc inactive tree czy odrzucic w `NASADZENIA`.
+- `planted_year` i `planted_year_from/to` pozostaja danymi import-only, a confirm
+  moze dopisac je do `notes`.
+- `condition_status=removed` tworzy rekord z `is_active=false`.
 - `location_verified` domyslnie false, jesli puste.
 
-### Idempotencja i hashing
+### Hashing
 
-- Ten sam plik daje ten sam `file_hash`.
-- Te same dane po normalizacji daja ten sam `normalized_hash`.
-- Zmieniona komorka merytoryczna zmienia `normalized_hash`.
-- Zmiana formatowania arkusza nie zmienia `normalized_hash`.
+- Ten sam plik daje taki sam hash zrodla. Sciezka uploadu zapisuje ten sam
+  hash w `file_hash` i `normalized_hash`. Zmiana bajtow XLSX, w tym
+  formatowania, moze zmienic obie wartosci.
 
 ## Database / integration tests
 
@@ -88,19 +91,26 @@ Fixture:
 
 - Preview wykrywa aktywne drzewo w importowanej lokalizacji.
 - Preview nie blokuje inactive/removed historical tree w tej samej lokalizacji, ale pokazuje context.
+- Konflikt i kontekst sa wykrywane po przekroczeniu pierwszej strony odczytu
+  istniejacych drzew.
 - Preview odrzuca `plot_id` z innego orchard.
-- Preview odrzuca archived plot.
-- Preview odrzuca `layout_type=irregular`.
-- Preview dopuszcza `rows`; `mixed` zgodnie z decyzja.
-- Preview odrzuca variety z innego orchard.
+- Pobranie szablonu i preview odrzucaja zarchiwizowana dzialke.
+- Preview dopuszcza `rows` i odrzuca `mixed` oraz `irregular`.
+- Preview uzywa odmian dostepnych w active orchard.
 - Preview liczy projected created tree count po uwzglednieniu `missing_tree`.
+- Blokujacy blad po przekroczeniu limitu widocznych diagnostyk nadal
+  blokuje confirm i jest widoczny na poczatku listy.
 
 ### Confirm transaction
 
 - Confirm tworzy wszystkie drzewa w jednej transakcji.
 - Jeden konflikt DB w trakcie confirm powoduje rollback calego importu.
 - Confirm ponownie wykrywa konflikt, ktory pojawil sie po preview.
-- Confirm zapisuje `planted_batch_id` albo nowy `inventory_import_id`, zaleznie od finalnego modelu.
+- Archiwizacja dzialki po preview blokuje confirm i wycofuje wszystkie
+  zapisy transakcji. Po przywroceniu dzialki mozna ponowic confirm, jesli
+  pozostale warunki nadal sa spelnione.
+- Confirm zapisuje powiazanie staging position i utworzonego drzewa w
+  `inventory_import_created_trees`.
 - Confirm nie tworzy drzew dla `missing_tree`.
 - Confirm poprawnie materializuje `different_variety`.
 - Confirm zachowuje `notes` z import-only planted year range.
@@ -111,12 +121,13 @@ Fixture:
 Te scenariusze dotycza aktualnego staging/audit modelu:
 
 - Upload tworzy `inventory_imports` oraz source rows, candidates i positions.
-- Reupload tego samego pliku jest wykrywany po `file_hash`.
-- Confirm zatwierdzonego importu drugi raz jest idempotentny albo blokowany
-  zgodnie z aktualnym confirm contract.
+- Ponowny upload tego samego pliku tworzy osobny preview z aktualna
+  walidacja konfliktow.
+- Ponowny confirm zatwierdzonego importu z aktualnym tokenem i wersja
+  zwraca utrwalony raport.
 - Staging rows sa orchard-scoped i RLS protected.
 - Final report jest dostepny tylko dla uprawnionych czlonkow orchard.
-- Expired staging nie pozwala na confirm.
+- Stan `expired` nie pozwala na confirm. MVP nie ma automatycznego wygaszania.
 
 ## RLS tests
 
@@ -136,8 +147,9 @@ Te scenariusze dotycza aktualnego staging/audit modelu:
 
 ### Super admin
 
-- Super admin moze preview/confirm zgodnie z ustalonym admin behavior.
-- Super admin bez active orchard musi miec jednoznaczny sposob wyboru target orchard albo import jest blokowany.
+- Super admin z active orchard moze przygotowac preview, rozstrzygnac
+  kandydatow i zatwierdzic import.
+- Brak active orchard blokuje przejscie do operacyjnego importu.
 
 ### Outsider
 
@@ -155,7 +167,8 @@ Te scenariusze dotycza aktualnego staging/audit modelu:
 ## API / server action tests
 
 - Upload endpoint/server action wymaga auth.
-- Upload odrzuca zbyt duzy plik.
+- Upload odrzuca plik powyzej 5 MiB. Server Action dopuszcza narzut multipart
+  w granicach limitu calego zadania.
 - Upload odrzuca nie-XLSX albo nieobslugiwany MIME/extension.
 - Parse errors zwracaja structured errors bez stack trace.
 - Preview response ma summary, errors, warnings i normalized counts.
@@ -218,7 +231,7 @@ Implemented in `tests/e2e/tree-inventory-import-full-cycle.spec.ts`.
 
 - Plik ma dosadzenie innej odmiany w srodku segmentu.
 - Plik ma weak/critical condition override.
-- UI pokazuje exceptions w preview.
+- UI pokazuje efekt wyjatkow w liczbach preview i diagnostyce.
 - Confirm materializuje wynik zgodnie z kontraktem.
 
 ### Conflicts
@@ -229,13 +242,14 @@ Implemented in `tests/e2e/tree-inventory-import-full-cycle.spec.ts`.
 
 ### Unknown varieties
 
-- Plik zawiera nieznana odmiane.
-- Preview pokazuje blad/propozycje zgodnie z policy.
-- Bez decyzji usera confirm jest zablokowany.
+- `unknown` jest przyjmowane automatycznie z `variety_id=null`.
+- `uncertain` i `new_candidate` wymagaja rozstrzygniecia przed confirm.
+- Brak dopasowania odmiany zadeklarowanej jako `known` daje blad.
 
 ### Permissions
 
-- Worker flow zgodny z decyzja produktowa.
+- Worker pobiera szablon i przygotowuje preview. Rozstrzyganie kandydatow
+  i confirm wymagaja `owner` lub `super_admin`.
 - Outsider dostaje access denied.
 - Zmiana active orchard/cookie przed confirm blokuje confirm.
 
@@ -243,8 +257,9 @@ Implemented in `tests/e2e/tree-inventory-import-full-cycle.spec.ts`.
 
 - Import do 1k expanded positions pokazuje preview bez zamrozenia UI.
 - Wieksze kwatery sa dzielone na mniejsze importy w MVP.
-- Confirm konczy sie w zalozonym limicie albo zwraca queued status, jesli async.
-- Po confirm `/plots/:id` przechodzi w large scale overview zamiast pelnego PVO gridu.
+- Confirm odpowiada wynikiem transakcji.
+- Po confirm `/plots/[plotId]` dobiera grid albo scale overview wedlug
+  aktualnego profilu dzialki.
 
 ## Performance tests
 
@@ -307,11 +322,11 @@ Implemented in `tests/e2e/tree-inventory-import-full-cycle.spec.ts`.
 - Existing inactive tree w tej samej lokalizacji.
 - Ponowne przeslanie tego samego pliku.
 - Ponowne zatwierdzenie importu.
-- Brak uprawnien workera, jesli owner-only.
+- Brak uprawnien workera do resolution i confirm.
 - Outsider bez membership.
 - Zmiana membership po preview.
 - Zmiana aktywnego orchard po preview.
-- Duzy import kilku tysiecy drzew.
+- Import kilku tysiecy drzew jako future hardening.
 
 ## Fixture XLSX
 

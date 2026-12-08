@@ -410,6 +410,7 @@ Database tables: `inventory_imports`, `inventory_import_source_rows`,
 
 Related tests: `tests/e2e/tree-inventory-import-full-cycle.spec.ts`,
 `tests/e2e/tree-inventory-import.spec.ts`,
+`tests/e2e/tree-inventory-upload-limits.spec.ts`,
 `tests/unit/tree-inventory-e2e-workbook-builder.spec.ts`,
 `tests/integration/tree-inventory-preview.spec.ts`,
 `tests/integration/tree-inventory-confirm.spec.ts`,
@@ -419,7 +420,9 @@ Related tests: `tests/e2e/tree-inventory-import-full-cycle.spec.ts`,
 
 Status: Implemented for the MVP scope: one active orchard, one `rows` plot,
 `incremental_create`, `reject`, owner/super_admin variety resolution and
-owner/super_admin confirm up to 1k expanded positions.
+owner/super_admin confirm with a 5 MiB workbook limit and up to 1k expanded
+positions, including missing positions and standalone replacements. Archived
+plots are excluded from preview and new confirmations.
 
 Stable test IDs: preview summary cards use `tree-inventory-summary-*`; confirm
 report cards use `tree-inventory-confirm-*`.
@@ -769,6 +772,26 @@ Missing functionality: no account-level restore counterpart.
 
 Source file: `app/(account)/settings/profile/export/route.ts`.
 
+### Tree Options
+
+Route: `GET /api/tree-options`
+
+Purpose: Search tree options and hydrate selected `include_ids` for activity and
+harvest forms and activity list filters. The active orchard comes from the
+server context, not query parameters.
+
+Database tables: `trees`, `plots`, `varieties` through
+`searchTreeOptionsForOrchard()`.
+
+Access: HTTP 401 without a session; HTTP 403 without active orchard membership.
+
+Related tests: `tests/unit/tree-option-search.spec.ts`,
+`tests/integration/activity-management-flow.spec.ts`.
+
+Status: Implemented.
+
+Source file: `app/api/tree-options/route.ts`.
+
 ### Tree Inventory Template
 
 Route: `GET /trees/import/template`
@@ -777,8 +800,8 @@ Purpose: Generate and download a human-facing `tree_inventory_v1` XLSX template
 for one active-orchard `rows` plot. The template keeps parser field names in a
 hidden technical row, starts user input at row 5, hides technical columns and
 keeps metadata/dictionaries protected. It also includes a visible protected
-`OBECNE_NASADZENIA` reference sheet with active existing trees for the selected
-plot and a visible protected `WOLNE_ZAKRESY` sheet with potential free
+`OBECNE_NASADZENIA` reference sheet with active existing trees read across
+pages for the selected plot and a visible protected `WOLNE_ZAKRESY` sheet with potential free
 row/position ranges when plot row defaults are available; parser/import ignores
 both reference sheets.
 

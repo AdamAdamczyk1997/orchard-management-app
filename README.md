@@ -52,8 +52,15 @@ pnpm dev
 pnpm lint
 pnpm typecheck
 pnpm test
+supabase db lint --local
+pnpm seed:baseline-reset
+pnpm qa:baseline-status
+pnpm test:e2e
 pnpm build
 ```
+
+Testy integracyjne i E2E zapisuja dane w lokalnej bazie. Przed recznym QA po
+testach ponownie uruchom `pnpm seed:baseline-reset` i `pnpm qa:baseline-status`.
 
 ## Gdzie jest dokumentacja robocza
 
@@ -82,6 +89,8 @@ Aktualnie repo obejmuje:
 - operacyjny `/dashboard` z quick actions, recent feeds i empty/loading states,
 - account export dla `owner`,
 - batch create i bulk deactivate dla `trees`,
+- import `tree_inventory_v1` XLSX dla jednej dzialki `rows`, do 1000 pozycji,
+  z preview oraz rozstrzyganiem odmian i zatwierdzeniem przez `owner` / `super_admin`,
 - raport lokalizacji odmiany i raport lokalizacji zbiorow,
 - baseline seed and manual QA tooling.
 
