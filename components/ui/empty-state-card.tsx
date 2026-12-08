@@ -4,6 +4,7 @@ import { LinkButton } from "@/components/ui/link-button";
 type EmptyStateAction = {
   href: string;
   label: string;
+  reloadDocument?: boolean;
   variant?: "primary" | "secondary" | "ghost" | "danger";
 };
 
@@ -29,6 +30,7 @@ export function EmptyStateCard({
               className="w-full sm:w-auto"
               href={action.href}
               key={`${action.href}:${action.label}`}
+              reloadDocument={action.reloadDocument}
               variant={action.variant}
             >
               {action.label}

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils/cn";
 type LinkButtonProps = LinkProps & {
   children: ReactNode;
   className?: string;
+  reloadDocument?: boolean;
   variant?: "primary" | "secondary" | "ghost" | "danger";
 };
 
@@ -22,18 +23,26 @@ const variantClasses: Record<NonNullable<LinkButtonProps["variant"]>, string> = 
 export function LinkButton({
   children,
   className,
+  reloadDocument,
   variant = "primary",
   ...props
 }: LinkButtonProps) {
+  const classes = cn(
+    "inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#b48446] focus:ring-offset-2 focus:ring-offset-[#fbfaf7]",
+    variantClasses[variant],
+    className,
+  );
+
+  if (reloadDocument && typeof props.href === "string") {
+    return (
+      <a className={classes} href={props.href}>
+        {children}
+      </a>
+    );
+  }
+
   return (
-    <Link
-      className={cn(
-        "inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#b48446] focus:ring-offset-2 focus:ring-offset-[#fbfaf7]",
-        variantClasses[variant],
-        className,
-      )}
-      {...props}
-    >
+    <Link className={classes} {...props}>
       {children}
     </Link>
   );

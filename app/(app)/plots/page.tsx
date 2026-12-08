@@ -119,7 +119,12 @@ async function PlotsPageContent({
           <Button className="w-full sm:w-auto" type="submit" variant="secondary">
             Zastosuj
           </Button>
-          <LinkButton className="w-full sm:w-auto" href="/plots" variant="ghost">
+          <LinkButton
+            className="w-full sm:w-auto"
+            href="/plots"
+            reloadDocument
+            variant="ghost"
+          >
             Wyczysc filtry
           </LinkButton>
         </form>

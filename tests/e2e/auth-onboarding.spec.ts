@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { registerFreshUser, waitForDashboard, waitForOnboarding } from "./support/app";
+import {
+  expectFeedback,
+  registerFreshUser,
+  waitForDashboard,
+  waitForOnboarding,
+} from "./support/app";
 import { uniqueEmail, uniqueName } from "./support/fixtures";
 
 test("fresh user registers, reaches onboarding, and creates the first orchard", async ({
@@ -37,6 +42,7 @@ test("fresh user registers, reaches onboarding, and creates the first orchard", 
   await page.getByLabel("Nazwa dzialki").fill(uniqueName("Onboarding dzialka"));
   await page.getByLabel("Kod").fill(`OB-${Date.now().toString().slice(-4)}`);
   await page.getByRole("button", { name: "Utworz dzialke" }).click();
+  await expectFeedback(page, "Dzialka zostala utworzona.");
 
   await page.goto("/plots?status=archived");
   await expect(

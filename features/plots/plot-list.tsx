@@ -68,7 +68,12 @@ export function PlotList({
     return hasActiveFilters ? (
       <EmptyStateCard
         actions={[
-          { href: clearHref, label: "Wyczysc filtry", variant: "secondary" },
+          {
+            href: clearHref,
+            label: "Wyczysc filtry",
+            reloadDocument: true,
+            variant: "secondary",
+          },
           { href: createHref, label: "Utworz dzialke", variant: "ghost" },
         ]}
         description="Zmien status albo wyczysc filtry, aby zobaczyc pozostale dzialki w aktywnym sadzie."
