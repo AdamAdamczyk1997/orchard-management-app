@@ -43,6 +43,7 @@ export type TreeInventoryE2eWorkbookFixture = {
 export type TreeInventoryFullCycleFixture = {
   candidateAName: string;
   candidateBName: string;
+  uncertainCandidateName: string;
   workbook: TreeInventoryE2eWorkbookFixture;
   expected: {
     preview: {
@@ -51,6 +52,7 @@ export type TreeInventoryFullCycleFixture = {
       missingPositions: number;
       activeConflicts: number;
       newCandidatePositions: number;
+      uncertainVarietyPositions: number;
       unknownVarietyPositions: number;
       groupedCandidates: number;
       unresolvedCandidates: number;
@@ -70,6 +72,7 @@ export type TreeInventoryFullCycleFixture = {
     plotVisual: {
       activeMarkers: number;
       emptyMarkers: number;
+      unknownVarietyLocations: string[];
     };
     varietyReports: Array<{
       varietyName: string;
@@ -87,10 +90,12 @@ export function buildTreeInventoryFullCycleFixture(
 ): TreeInventoryFullCycleFixture {
   const candidateAName = `PW Excel A ${uniqueSuffix}`;
   const candidateBName = `PW Excel B ${uniqueSuffix}`;
+  const uncertainCandidateName = `PW Excel Uncertain ${uniqueSuffix}`;
 
   return {
     candidateAName,
     candidateBName,
+    uncertainCandidateName,
     workbook: {
       // The downloaded workbook carries orchard_id and plot_id in hidden metadata.
       // These rows intentionally contain only user-entered inventory data.
@@ -112,7 +117,7 @@ export function buildTreeInventoryFullCycleFixture(
           segment_key: "S2",
           row_number: 2,
           from_position: 1,
-          to_position: 2,
+          to_position: 4,
           species: "Apple",
           variety_id: null,
           variety_name: candidateBName,
@@ -144,28 +149,48 @@ export function buildTreeInventoryFullCycleFixture(
           variety_confidence: "uncertain",
           notes: "Full-cycle fixture missing position.",
         },
+        {
+          exception_key: "E2",
+          segment_key: "S2",
+          row_number: 2,
+          position_in_row: 3,
+          exception_type: "different_variety",
+          variety_id: null,
+          variety_name: null,
+          variety_confidence: "unknown",
+        },
+        {
+          exception_key: "E3",
+          segment_key: "S2",
+          row_number: 2,
+          position_in_row: 4,
+          exception_type: "different_variety",
+          variety_name: uncertainCandidateName,
+          variety_confidence: "uncertain",
+        },
       ],
     },
     expected: {
       preview: {
-        totalPositions: 6,
-        plannedRecords: 5,
+        totalPositions: 8,
+        plannedRecords: 7,
         missingPositions: 1,
         activeConflicts: 0,
         newCandidatePositions: 4,
-        unknownVarietyPositions: 1,
-        groupedCandidates: 3,
-        unresolvedCandidates: 2,
+        uncertainVarietyPositions: 1,
+        unknownVarietyPositions: 2,
+        groupedCandidates: 5,
+        unresolvedCandidates: 3,
         diagnostics: 0,
       },
       confirm: {
-        createdTrees: 5,
+        createdTrees: 7,
         createdVarieties: 2,
-        unknownVarietyTrees: 1,
+        unknownVarietyTrees: 3,
         missingPositions: 1,
       },
       treeList: {
-        rangeText: "Pokazano 1-5 z 5 drzew",
+        rangeText: "Pokazano 1-7 z 7 drzew",
         visibleTexts: [
           candidateAName,
           candidateBName,
@@ -174,13 +199,16 @@ export function buildTreeInventoryFullCycleFixture(
           "Row 1, pos 3",
           "Row 2, pos 1",
           "Row 2, pos 2",
+          "Row 2, pos 3",
+          "Row 2, pos 4",
           "Row 3, pos 1",
         ],
         hiddenTexts: ["Row 1, pos 2"],
       },
       plotVisual: {
-        activeMarkers: 5,
+        activeMarkers: 7,
         emptyMarkers: 1,
+        unknownVarietyLocations: ["Row 2, pos 3", "Row 2, pos 4"],
       },
       varietyReports: [
         {

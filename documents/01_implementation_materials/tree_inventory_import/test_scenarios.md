@@ -52,6 +52,16 @@ Fixture:
 
 - `missing_tree` w srodku segmentu usuwa pozycje z planned create.
 - `different_variety` nadpisuje species/variety dla jednej pozycji.
+- `different_variety` z jawnym `unknown` i pustymi `variety_name` oraz
+  `variety_id` daje `variety.status=unknown` tylko dla tej pozycji. Podglad
+  automatycznie akceptuje grupe, a confirm zapisuje drzewo z `variety_id=null`.
+  Pozostale pozycje zachowuja odmiane segmentu.
+- `different_variety` z `known` i pustymi danymi odmiany oraz pozostale
+  wyjatki bez danych nowej odmiany dziedzicza odmiane segmentu, jezeli
+  tworza drzewo.
+- `different_variety` z `uncertain` i podana nazwa tworzy kandydata, ktory
+  blokuje confirm do decyzji `owner` lub `super_admin`, takze przy sugestii
+  istniejacej odmiany.
 - `condition_override` nadpisuje status dla jednej pozycji.
 - `dead_tree` tworzy drzewo w stanie `critical`.
 - Wyjatek poza zakresem segmentu daje error. `replacement` moze opisac

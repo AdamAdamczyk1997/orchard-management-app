@@ -35,10 +35,10 @@ Use these files for future maintenance, support and scoped follow-up work:
 - [phase_10_release_readiness.md](./phase_10_release_readiness.md) - user
   workflow, support/troubleshooting, rollback/recovery and manual QA checklist.
 - [Instrukcja inwentaryzacji nasadzen](./Instrukcja_inwentaryzacji_nasadzen_po_review.docx)
-  - saved Word snapshot of the user instructions in final review.
+  - saved Word snapshot of the user instructions.
 - [workbook_instruction_review.md](./workbook_instruction_review.md) - comparison
-  with the implemented workflow and the open reviewer question for
-  `different_variety`.
+  with the implemented workflow, the `different_variety` decision and wording
+  for the next revision of the Word instructions.
 - [future_snapshot_update_import_plan.md](./future_snapshot_update_import_plan.md) -
   proposed plan for a separate future Excel flow that can update existing trees
   without weakening the create-only `tree_inventory_v1` import.

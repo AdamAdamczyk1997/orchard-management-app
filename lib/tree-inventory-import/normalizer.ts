@@ -286,7 +286,7 @@ function normalizeException(
     "position_in_row",
     context,
   );
-  const override = normalizeExceptionOverride(raw, row, context);
+  const override = normalizeExceptionOverride(raw, row, context, exceptionType);
 
   if (!parseTreeInventoryExceptionType(normalizeText(raw.exception_type))) {
     context.diagnostics.push(
@@ -323,10 +323,15 @@ function normalizeExceptionOverride(
   raw: TreeInventoryRawValues,
   row: TreeInventoryParsedRow,
   context: NormalizerContext,
+  exceptionType: TreeInventoryExceptionType,
 ): TreeInventoryExceptionOverride {
   const variety = normalizeVarietyReference(raw, row, context, {
     allow_empty_known: true,
   });
+  const overridesVariety =
+    variety.raw_name != null ||
+    variety.raw_variety_id != null ||
+    (exceptionType === "different_variety" && variety.status === "unknown");
   const conditionStatus =
     normalizeText(raw.condition_status) == null
       ? undefined
@@ -339,13 +344,9 @@ function normalizeExceptionOverride(
 
   return removeUndefinedProperties({
     species: normalizeText(raw.species) ?? undefined,
-    variety_id: variety.raw_name != null || variety.raw_variety_id != null
-      ? variety.resolved_variety_id
-      : undefined,
+    variety_id: overridesVariety ? variety.resolved_variety_id : undefined,
     variety_name: variety.raw_name ?? undefined,
-    variety: variety.raw_name != null || variety.raw_variety_id != null
-      ? variety
-      : undefined,
+    variety: overridesVariety ? variety : undefined,
     condition_status: conditionStatus,
     planted_at:
       raw.planted_at == null

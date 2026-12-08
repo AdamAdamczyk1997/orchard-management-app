@@ -50,7 +50,7 @@ test("fresh orchard can be populated from XLSX import and verified in final repo
     plotName,
     plotCode: `P-${shortSuffix.slice(0, 8)}`,
     defaultRowCount: "3",
-    defaultTreesPerRow: "3",
+    defaultTreesPerRow: "4",
   });
 
   await page.goto("/trees/import");
@@ -82,6 +82,11 @@ test("fresh orchard can be populated from XLSX import and verified in final repo
     "new-candidates",
     fixture.expected.preview.newCandidatePositions,
   );
+  await expectPreviewValue(
+    page,
+    "uncertain",
+    fixture.expected.preview.uncertainVarietyPositions,
+  );
   await expectPreviewValue(page, "unknown", fixture.expected.preview.unknownVarietyPositions);
   await expectPreviewValue(
     page,
@@ -102,21 +107,39 @@ test("fresh orchard can be populated from XLSX import and verified in final repo
   await expect(candidatesPanel).toContainText(
     `All groups: ${fixture.expected.preview.groupedCandidates}`,
   );
-  await expect(candidatesPanel).toContainText(fixture.candidateAName);
-  await expect(candidatesPanel).toContainText(fixture.candidateBName);
-  await expect(candidatesPanel).toContainText("unknown variety");
-  await expect(page.getByTestId("tree-inventory-resolve-create-new")).toHaveCount(2);
+  const candidateGroups = candidatesPanel.getByTestId(
+    "tree-inventory-variety-candidate",
+  );
+  const unknownOverride = candidateGroups.filter({
+    hasText: "Apple · unknown variety",
+  });
+  await expect(unknownOverride).toContainText("unknown · accepted_unknown");
+  await expect(
+    unknownOverride.getByTestId("tree-inventory-variety-resolution-controls"),
+  ).toHaveCount(0);
 
-  for (const remaining of [1, 0]) {
-    await page.getByTestId("tree-inventory-resolve-create-new").first().click();
-    await expect(page.getByTestId("tree-inventory-resolve-create-new")).toHaveCount(
-      remaining,
-      { timeout: 60_000 },
-    );
+  const uncertainOverride = candidateGroups.filter({
+    hasText: fixture.uncertainCandidateName,
+  });
+  await expect(uncertainOverride).toContainText("uncertain · unresolved");
+  const confirmButton = page.getByTestId("tree-inventory-confirm-button");
+  await expect(confirmButton).toBeDisabled();
+
+  for (const name of [fixture.candidateAName, fixture.candidateBName]) {
+    const candidate = candidateGroups.filter({ hasText: name });
+    await candidate.getByTestId("tree-inventory-resolve-create-new").click();
+    await expect(candidate).toContainText("new_candidate · resolved", {
+      timeout: 60_000,
+    });
   }
 
+  await expect(candidatesPanel).toContainText("Unresolved groups: 1");
+  await expect(confirmButton).toBeDisabled();
+  await uncertainOverride.getByTestId("tree-inventory-resolve-keep-unknown").click();
+  await expect(uncertainOverride).toContainText("uncertain · accepted_unknown", {
+    timeout: 60_000,
+  });
   await expect(candidatesPanel).toContainText("Unresolved groups: 0");
-  await expect(candidatesPanel).toContainText("accepted_unknown");
   await expectPreviewValue(page, "unresolved", 0);
   await expect(page.getByTestId("tree-inventory-preview")).toContainText(
     "Gotowy do confirm",
@@ -179,6 +202,7 @@ async function expectPlotVisualEvidence(
   expected: {
     activeMarkers: number;
     emptyMarkers: number;
+    unknownVarietyLocations: string[];
   },
 ) {
   await page.goto("/plots");
@@ -198,8 +222,12 @@ async function expectPlotVisualEvidence(
     expected.emptyMarkers,
   );
 
-  await page.getByTestId("plot-visual-marker-active-tree").first().click();
-  await expect(page.getByTestId("plot-tree-detail-panel")).toBeVisible();
+  for (const location of expected.unknownVarietyLocations) {
+    await page.getByRole("button", { name: location }).click();
+    const treeDetails = page.getByTestId("plot-tree-detail-panel");
+    await expect(treeDetails.getByText("Bez odmiany", { exact: true })).toBeVisible();
+    await treeDetails.getByTestId("plot-tree-detail-close").click();
+  }
 }
 
 async function expectVarietyLocationReport(

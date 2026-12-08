@@ -30,7 +30,7 @@ describe("tree inventory E2E workbook builder", () => {
       conflict_strategy: "reject",
     });
     expect(parsed.segments).toHaveLength(3);
-    expect(parsed.exceptions).toHaveLength(1);
+    expect(parsed.exceptions).toHaveLength(fixture.workbook.exceptions.length);
     expect(parsed.segments.map((row) => row.raw_values.segment_key)).toEqual([
       "S1",
       "S2",
@@ -51,6 +51,26 @@ describe("tree inventory E2E workbook builder", () => {
       row_number: 1,
       position_in_row: 2,
       exception_type: "missing_tree",
+    });
+    expect(parsed.exceptions[1]?.raw_values).toMatchObject({
+      exception_key: "E2",
+      segment_key: "S2",
+      row_number: 2,
+      position_in_row: 3,
+      exception_type: "different_variety",
+      variety_confidence: "unknown",
+      variety_name: null,
+      variety_id: null,
+    });
+    expect(parsed.exceptions[2]?.raw_values).toMatchObject({
+      exception_key: "E3",
+      segment_key: "S2",
+      row_number: 2,
+      position_in_row: 4,
+      exception_type: "different_variety",
+      variety_confidence: "uncertain",
+      variety_name: fixture.uncertainCandidateName,
+      variety_id: null,
     });
     expect(parsed.diagnostics).toEqual([]);
   });

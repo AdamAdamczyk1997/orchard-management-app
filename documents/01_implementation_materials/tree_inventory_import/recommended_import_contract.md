@@ -138,7 +138,7 @@ dla wartosci w komorkach.
 | `rootstock` | nie | text/list | `trees.rootstock` | Free text |
 | `pollinator_info` | nie | text | `trees.pollinator_info` | Free text |
 | `location_verified` | nie | boolean | `trees.location_verified` | Default `false` |
-| `notes` | nie | text | `trees.notes` | Takze raw uncertain data |
+| `notes` | nie | text | `trees.notes` | Tu mozna recznie wpisac przypuszczenie o odmianie do pozniejszej weryfikacji |
 
 ## `WYJATKI` - wartosci wiersza
 
@@ -175,6 +175,15 @@ Wspierane wartosci `exception_type` obejmuja ponizsze przypadki.
 - `replacement` - opisuje inne drzewo na danej pozycji i moze wystapic
   poza segmentem. Konflikt z aktywnym drzewem blokuje import.
 - `notes_only` - tylko informacja terenowa.
+
+`different_variety` z `variety_confidence=unknown` i pustymi `variety_name`
+oraz `variety_id` ustawia `variety.status=unknown` dla jednej pozycji.
+Podglad akceptuje ja automatycznie i confirm zapisuje drzewo z
+`variety_id=null`. `known` z pustymi danymi odmiany oraz pozostale wyjatki
+bez danych nowej odmiany dziedzicza odmiane segmentu, jezeli na pozycji
+powstaje drzewo. `uncertain` z podana nazwa tworzy w podgladzie kandydata
+wymagajacego decyzji `owner` lub `super_admin`, takze przy znalezionym
+dopasowaniu do istniejacej odmiany.
 
 ## `SLOWNIKI` - dane szablonu
 

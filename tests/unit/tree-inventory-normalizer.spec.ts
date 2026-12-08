@@ -287,6 +287,61 @@ describe("tree inventory normalizer", () => {
     );
   });
 
+  it("overrides an inherited variety with an unnamed unknown or a named suggestion", () => {
+    const parsed = buildParsedWorkbook({
+      segments: [segmentRow(5, { to_position: 5 })],
+      exceptions: [
+        exceptionRow(5, {
+          position_in_row: 2,
+          exception_type: "different_variety",
+          variety_confidence: "unknown",
+        }),
+        exceptionRow(6, {
+          position_in_row: 3,
+          exception_type: "different_variety",
+          variety_name: "Ligol",
+          variety_confidence: "uncertain",
+        }),
+        exceptionRow(7, {
+          position_in_row: 4,
+          exception_type: "condition_override",
+          condition_status: "warning",
+          variety_confidence: "known",
+        }),
+        exceptionRow(8, {
+          position_in_row: 5,
+          exception_type: "notes_only",
+          notes: "Individual note",
+          variety_confidence: "unknown",
+        }),
+      ],
+    });
+
+    const { canonical } = normalizeTreeInventoryParsedWorkbook(parsed);
+    const [base, unknown, suggested, conditionOverride, note] =
+      canonical.expanded_positions;
+
+    expect(base?.tree?.variety).toMatchObject({
+      status: "known",
+      raw_name: "Szampion",
+    });
+    expect(unknown?.tree).toMatchObject({
+      species: "Apple",
+      variety_id: null,
+      variety_name: null,
+      variety: { status: "unknown", raw_name: null, resolved_variety_id: null },
+    });
+    expect(unknown?.import_only.variety_confidence).toBe("unknown");
+    expect(suggested?.tree).toMatchObject({
+      variety_id: null,
+      variety_name: "Ligol",
+      variety: { status: "uncertain", raw_name: "Ligol" },
+    });
+    expect(conditionOverride?.tree?.variety).toEqual(base?.tree?.variety);
+    expect(note?.tree?.variety).toEqual(base?.tree?.variety);
+    expect(canonical.diagnostics).toEqual([]);
+  });
+
   it("bounds expanded positions at the MVP import limit", () => {
     const parsed = buildParsedWorkbook({
       segments: [

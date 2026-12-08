@@ -566,11 +566,16 @@ function buildInstructionSheet(worksheet: ExcelJS.Worksheet) {
   ]);
   worksheet.addRow([
     "6",
+    "Przy different_variety wpisz pewnosc innej odmiany.",
+    "Nie znasz nazwy? Wybierz unknown i zostaw pole puste. Masz przypuszczenie? Wpisz nazwe i wybierz uncertain.",
+  ]);
+  worksheet.addRow([
+    "7",
     "Przy replacement poza segmentem podaj gatunek i dane odmiany.",
     "Jeden plik moze obejmowac do 1000 pozycji, wliczajac braki.",
   ]);
   worksheet.addRow([
-    "7",
+    "8",
     "Zachowaj naglowki i ukryte dane. Wgraj plik i sprawdz podglad.",
     "Backend ponownie sprawdzi sad, dzialke, odmiany i konflikty.",
   ]);

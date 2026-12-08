@@ -41,6 +41,14 @@ Expected behavior:
 
 An `owner` or `super_admin` can resolve candidates in the active orchard.
 
+For `different_variety`, select `unknown` and leave the variety name and ID
+empty to create that tree with `variety_id=null`. `known` with blank variety
+fields inherits the segment variety. Other exceptions without new variety
+details also inherit it when they create a tree. A named `uncertain` entry
+requires a decision in preview, including when a catalog match is suggested.
+Upload the workbook again to apply this rule to a preview created before the
+change.
+
 - `use_existing`: maps candidate positions to an orchard-local variety with the
   same species.
 - `create_new`: stores the decision in staging and creates the variety only
