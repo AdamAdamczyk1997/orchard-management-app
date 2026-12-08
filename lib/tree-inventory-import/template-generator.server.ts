@@ -300,7 +300,7 @@ const exceptionHumanLabels = {
   species: "Gatunek, jesli inny",
   variety_id: "ID odmiany",
   variety_name: "Odmiana, jesli inna",
-  variety_confidence: "Pewnosc odmiany",
+  variety_confidence: "Pewnosc odmiany *",
   condition_status: "Stan, jesli inny",
   planted_at: "Data posadzenia",
   planted_year: "Rok posadzenia",
@@ -557,11 +557,21 @@ function buildInstructionSheet(worksheet: ExcelJS.Worksheet) {
   worksheet.addRow([
     "4",
     "Pojedynczy brak albo odstepstwo wpisz w WYJATKI.",
-    "Np. pozycja 7 = brak drzewa.",
+    "Pusta pozycja to missing_tree. Uzyj removed tylko dla usunietego drzewa, ktore chcesz zachowac w ewidencji.",
   ]);
   worksheet.addRow([
     "5",
-    "Nie zmieniaj ukrytych arkuszy ani kolumn technicznych.",
+    "W WYJATKI zawsze wpisz pewnosc odmiany.",
+    "Przy braku drzewa lub dziedziczeniu odmiany wybierz known i zostaw nazwe odmiany pusta.",
+  ]);
+  worksheet.addRow([
+    "6",
+    "Przy replacement poza segmentem podaj gatunek i dane odmiany.",
+    "Jeden plik moze obejmowac do 1000 pozycji, wliczajac braki.",
+  ]);
+  worksheet.addRow([
+    "7",
+    "Zachowaj naglowki i ukryte dane. Wgraj plik i sprawdz podglad.",
     "Backend ponownie sprawdzi sad, dzialke, odmiany i konflikty.",
   ]);
 
@@ -881,7 +891,7 @@ function buildExceptionsSheet(
 
   configureHumanInputSheet(worksheet, TREE_INVENTORY_EXCEPTION_FIELDS, {
     title: "WYJATKI - pojedyncze braki i odstepstwa",
-    help: `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Wpisuj tylko pojedyncze pozycje, ktore roznia sie od opisu w NASADZENIA.`,
+    help: `Dzialka: ${input.plot.name} (${getTemplatePlotCode(input.plot)}). Wpisuj pojedyncze odstepstwa od NASADZENIA. Przy replacement poza segmentem podaj gatunek i dane odmiany.`,
     labels: exceptionHumanLabels,
   });
   applyExceptionRangeValidations(worksheet, ranges);

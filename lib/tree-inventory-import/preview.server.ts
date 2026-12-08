@@ -25,6 +25,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PlotLayoutType, PlotStatus, TreeConditionStatus } from "@/types/contracts";
 
 type QueryClient = SupabaseClient;
+const PREVIEW_LOCATION_PAGE_SIZE = 1_000;
 
 export type TreeInventoryPreviewFileMetadata = {
   file_name?: string | null;
@@ -133,20 +134,12 @@ export async function stageTreeInventoryPreviewForOrchard(
   supabaseClient?: QueryClient,
 ): Promise<TreeInventoryPreviewResult> {
   const supabase = await getQueryClient(supabaseClient);
-  const diagnostics = limitDiagnostics([...input.canonical.diagnostics]);
-  const summarySeed = buildEmptySummary(input.canonical, diagnostics);
+  const diagnostics = [...input.canonical.diagnostics];
 
   validateCanonicalEnvelope(orchardId, input.canonical, diagnostics);
 
   if (hasErrorDiagnostic(diagnostics)) {
-    return {
-      import_id: null,
-      status: "failed",
-      summary: buildSummary(summarySeed, diagnostics),
-      diagnostics,
-      confirm_version: null,
-      confirm_token: null,
-    };
+    return buildFailedPreview(input.canonical, diagnostics);
   }
 
   const plot = await readPlotForPreview(supabase, orchardId, input.canonical);
@@ -169,14 +162,21 @@ export async function stageTreeInventoryPreviewForOrchard(
       }),
     );
 
-    return {
-      import_id: null,
-      status: "failed",
-      summary: buildSummary(summarySeed, diagnostics),
-      diagnostics: limitDiagnostics(diagnostics),
-      confirm_version: null,
-      confirm_token: null,
-    };
+    return buildFailedPreview(input.canonical, diagnostics);
+  }
+
+  if (plot.status === "archived") {
+    diagnostics.push(
+      createTreeInventoryDiagnostic({
+        code: "PLOT_ARCHIVED",
+        severity: "error",
+        source: { sheet: "METADANE", column: "plot_id" },
+        message: "Nie mozna importowac drzew na zarchiwizowana dzialke.",
+        entity_refs: { orchard_id: orchardId, plot_id: plot.id },
+      }),
+    );
+
+    return buildFailedPreview(input.canonical, diagnostics);
   }
 
   if (
@@ -221,12 +221,12 @@ export async function stageTreeInventoryPreviewForOrchard(
     diagnostics,
     candidates,
   });
-  const cappedDiagnostics = limitDiagnostics(diagnostics);
   const summary = buildSummary(
     summarizePositions(input.canonical, positions, candidates),
-    cappedDiagnostics,
+    diagnostics,
   );
-  const status = determinePreviewStatus(cappedDiagnostics, candidates);
+  const status = determinePreviewStatus(diagnostics, candidates);
+  const returnedDiagnostics = limitDiagnostics(diagnostics);
   const confirmToken = randomUUID();
   const confirmTokenHash = sha256Hex(confirmToken);
   const fileHash = normalizeHashInput(
@@ -247,7 +247,7 @@ export async function stageTreeInventoryPreviewForOrchard(
     normalizedHash,
     confirmTokenHash,
     status,
-    diagnostics: cappedDiagnostics,
+    diagnostics: returnedDiagnostics,
     summary,
     candidates,
     positions,
@@ -257,7 +257,7 @@ export async function stageTreeInventoryPreviewForOrchard(
     import_id: importId,
     status,
     summary,
-    diagnostics: cappedDiagnostics,
+    diagnostics: returnedDiagnostics,
     confirm_version: 1,
     confirm_token: confirmToken,
   };
@@ -412,20 +412,31 @@ async function listExistingTreesForPreview(
   const rows: TreeLocationRow[] = [];
 
   for (const chunk of chunkArray(rowNumbers, 100)) {
-    const { data, error } = await supabase
-      .from("trees")
-      .select(
-        "id, orchard_id, plot_id, variety_id, species, tree_code, display_name, section_name, row_number, position_in_row, condition_status, is_active",
-      )
-      .eq("orchard_id", orchardId)
-      .eq("plot_id", plotId)
-      .in("row_number", chunk);
+    const chunkStart = rows.length;
 
-    if (error) {
-      throw error;
+    while (true) {
+      const from = rows.length - chunkStart;
+      const { data, error } = await supabase
+        .from("trees")
+        .select(
+          "id, orchard_id, plot_id, variety_id, species, tree_code, display_name, section_name, row_number, position_in_row, condition_status, is_active",
+        )
+        .eq("orchard_id", orchardId)
+        .eq("plot_id", plotId)
+        .in("row_number", chunk)
+        .order("id", { ascending: true })
+        .range(from, from + PREVIEW_LOCATION_PAGE_SIZE - 1);
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data?.length) {
+        break;
+      }
+
+      rows.push(...(data as TreeLocationRow[]));
     }
-
-    rows.push(...((data ?? []) as TreeLocationRow[]));
   }
 
   return rows;
@@ -1035,30 +1046,37 @@ function summarizePositions(
   };
 }
 
-function buildEmptySummary(
+function buildFailedPreview(
   canonical: TreeInventoryCanonicalImport,
   diagnostics: TreeInventoryDiagnostic[],
-): TreeInventoryPreviewSummary {
-  return buildSummary(
-    {
-      total_positions: canonical.expanded_positions.length,
-      planned_tree_records: canonical.expanded_positions.filter((position) => position.tree)
-        .length,
-      missing_positions: canonical.expanded_positions.filter((position) =>
-        position.planned_action === "skip_missing",
-      ).length,
-      active_conflicts: 0,
-      inactive_contexts: 0,
-      known_variety_positions: 0,
-      new_candidate_positions: 0,
-      uncertain_variety_positions: 0,
-      unknown_variety_positions: 0,
-      grouped_variety_candidates: 0,
-      unresolved_variety_candidates: 0,
-      suggested_variety_candidates: 0,
-    },
-    diagnostics,
-  );
+): TreeInventoryPreviewResult {
+  return {
+    import_id: null,
+    status: "failed",
+    summary: buildSummary(
+      {
+        total_positions: canonical.expanded_positions.length,
+        planned_tree_records: canonical.expanded_positions.filter((position) => position.tree)
+          .length,
+        missing_positions: canonical.expanded_positions.filter((position) =>
+          position.planned_action === "skip_missing",
+        ).length,
+        active_conflicts: 0,
+        inactive_contexts: 0,
+        known_variety_positions: 0,
+        new_candidate_positions: 0,
+        uncertain_variety_positions: 0,
+        unknown_variety_positions: 0,
+        grouped_variety_candidates: 0,
+        unresolved_variety_candidates: 0,
+        suggested_variety_candidates: 0,
+      },
+      diagnostics,
+    ),
+    diagnostics: limitDiagnostics(diagnostics),
+    confirm_version: null,
+    confirm_token: null,
+  };
 }
 
 function buildSummary(
@@ -1071,7 +1089,10 @@ function buildSummary(
       errors: diagnostics.filter((diagnostic) => diagnostic.severity === "error").length,
       warnings: diagnostics.filter((diagnostic) => diagnostic.severity === "warning").length,
       info: diagnostics.filter((diagnostic) => diagnostic.severity === "info").length,
-      returned: diagnostics.length,
+      returned: Math.min(
+        diagnostics.length,
+        TREE_INVENTORY_IMPORT_LIMITS.max_diagnostics_returned,
+      ),
     },
   };
 }
@@ -1193,7 +1214,10 @@ function jsonObject(value: unknown): Record<string, TreeInventoryJsonValue> {
 }
 
 function limitDiagnostics(diagnostics: TreeInventoryDiagnostic[]) {
-  return diagnostics.slice(0, TREE_INVENTORY_IMPORT_LIMITS.max_diagnostics_returned);
+  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+  const other = diagnostics.filter((diagnostic) => diagnostic.severity !== "error");
+
+  return [...errors, ...other].slice(0, TREE_INVENTORY_IMPORT_LIMITS.max_diagnostics_returned);
 }
 
 function chunkArray<T>(items: T[], size: number) {

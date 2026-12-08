@@ -11,6 +11,7 @@ import {
   parseTreeInventoryVarietyConfidence,
   type TreeInventoryCanonicalImport,
   type TreeInventoryDiagnostic,
+  type TreeInventoryEntityRefs,
   type TreeInventoryException,
   type TreeInventoryExceptionOverride,
   type TreeInventoryExceptionType,
@@ -21,6 +22,7 @@ import {
   type TreeInventoryRawValues,
   type TreeInventoryRowSource,
   type TreeInventorySegment,
+  type TreeInventorySourceLocation,
   type TreeInventoryTreeDefaults,
   type TreeInventoryVarietyReference,
 } from "@/lib/tree-inventory-import/contracts";
@@ -188,6 +190,7 @@ function normalizeSegment(
   context: NormalizerContext,
 ): SegmentWorkItem {
   const raw = row.raw_values;
+  const source = toRowSource(row);
   const segmentKey = normalizeText(raw.segment_key) ?? `S${index + 1}`;
   const rowNumber = parsePositiveInteger(raw.row_number, row, "row_number", context);
   const fromPosition = parsePositiveInteger(
@@ -211,7 +214,7 @@ function normalizeSegment(
   );
   const importOnly = normalizeImportOnlyFields(raw, variety);
   const segment: TreeInventorySegment = {
-    source: toRowSource(row),
+    source,
     segment_key: segmentKey,
     location: {
       plot_id: context.plot_id,
@@ -221,7 +224,9 @@ function normalizeSegment(
       to_position: toPosition ?? 0,
     },
     tree_defaults: {
-      species: normalizeText(raw.species) ?? "",
+      species: normalizeRequiredSpecies(raw.species, source, context, {
+        segment_key: segmentKey,
+      }),
       variety_id: variety.resolved_variety_id,
       variety_name: variety.raw_name,
       variety,
@@ -460,6 +465,31 @@ function normalizeConditionStatus(
   return getTreeInventoryConditionMapping(input).tree_condition_status ?? "good";
 }
 
+function normalizeRequiredSpecies(
+  value: TreeInventoryJsonValue | undefined,
+  source: TreeInventoryRowSource,
+  context: NormalizerContext,
+  entityRefs: TreeInventoryEntityRefs,
+) {
+  const species = normalizeText(value);
+
+  if (species) {
+    return species;
+  }
+
+  context.diagnostics.push(
+    createTreeInventoryDiagnostic({
+      code: "INVALID_REQUIRED_VALUE",
+      severity: "error",
+      source: { ...source, column: "species", raw_value: value ?? null },
+      message: "A planting segment or a replacement outside a segment requires a species.",
+      entity_refs: entityRefs,
+    }),
+  );
+
+  return "";
+}
+
 function normalizeImportOnlyFields(
   raw: TreeInventoryRawValues,
   variety: TreeInventoryVarietyReference,
@@ -480,6 +510,7 @@ function expandAndValidatePositions(
 ): PositionWorkItem[] {
   const positions: PositionWorkItem[] = [];
   const byLocation = new Map<string, PositionWorkItem>();
+  const positionLimit = TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp;
 
   for (const item of segments) {
     if (!item.valid_for_expansion) {
@@ -493,23 +524,16 @@ function expandAndValidatePositions(
       position <= segment.location.to_position;
       position += 1
     ) {
-      if (positions.length >= TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp) {
-        context.diagnostics.push(
-          createTreeInventoryDiagnostic({
-            code: "IMPORT_LIMIT_EXCEEDED",
-            severity: "error",
-            source: {
-              ...segment.source,
-              column: "to_position",
-              raw_value: segment.location.to_position,
-            },
-            message: "Expanded tree position count exceeds the MVP import limit.",
-            normalized_value:
-              TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp,
-            entity_refs: { segment_key: segment.segment_key },
-          }),
+      if (positions.length >= positionLimit) {
+        reportExpandedPositionLimit(
+          context,
+          {
+            ...segment.source,
+            column: "to_position",
+            raw_value: segment.location.to_position,
+          },
+          { segment_key: segment.segment_key },
         );
-
         break;
       }
 
@@ -545,6 +569,23 @@ function expandAndValidatePositions(
   applyExceptions(positions, byLocation, exceptions, context);
 
   return positions.sort(compareExpandedPositions);
+}
+
+function reportExpandedPositionLimit(
+  context: NormalizerContext,
+  source: TreeInventorySourceLocation,
+  entityRefs: TreeInventoryEntityRefs,
+) {
+  context.diagnostics.push(
+    createTreeInventoryDiagnostic({
+      code: "IMPORT_LIMIT_EXCEEDED",
+      severity: "error",
+      source,
+      message: "Expanded tree position count exceeds the MVP import limit.",
+      normalized_value: TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp,
+      entity_refs: entityRefs,
+    }),
+  );
 }
 
 function buildExpandedPosition(
@@ -617,6 +658,7 @@ function applyExceptions(
   context: NormalizerContext,
 ) {
   const exceptionsByLocation = new Map<string, ExceptionWorkItem[]>();
+  const positionLimit = TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp;
 
   for (const item of exceptions) {
     const key = locationKey(
@@ -652,6 +694,25 @@ function applyExceptions(
 
     if (!existing) {
       if (item.exception.exception_type === "replacement") {
+        const { exception } = item;
+
+        if (positions.length >= positionLimit) {
+          reportExpandedPositionLimit(
+            context,
+            {
+              ...exception.source,
+              column: "position_in_row",
+              raw_value: exception.location.position_in_row,
+            },
+            {
+              exception_key: exception.exception_key,
+              row_number: exception.location.row_number,
+              position_in_row: exception.location.position_in_row,
+            },
+          );
+          continue;
+        }
+
         const replacement = buildReplacementOutsideSegment(item, context);
         positions.push(replacement);
         byLocation.set(key, replacement);
@@ -751,7 +812,9 @@ function buildReplacementOutsideSegment(
     { allow_empty_known: true },
   );
   const fallbackTree: TreeInventoryTreeDefaults = {
-    species: exception.override.species ?? "",
+    species: normalizeRequiredSpecies(item.raw_values.species, exception.source, context, {
+      exception_key: exception.exception_key,
+    }),
     variety_id: exception.override.variety_id ?? fallbackVariety.resolved_variety_id,
     variety_name: exception.override.variety_name ?? fallbackVariety.raw_name,
     variety: exception.override.variety ?? fallbackVariety,

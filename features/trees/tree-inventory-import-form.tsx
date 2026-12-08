@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -9,6 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import {
+  TREE_INVENTORY_IMPORT_LIMITS,
+  TREE_INVENTORY_WORKBOOK_SIZE_ERROR,
+  TREE_INVENTORY_WORKBOOK_SIZE_LIMIT_LABEL,
+} from "@/lib/tree-inventory-import/limits";
+import {
   TREE_INVENTORY_UPLOAD_PREVIEW_DIAGNOSTIC_RENDER_LIMIT,
   type TreeInventoryUploadPreviewConflict,
   type TreeInventoryUploadPreviewData,
@@ -16,7 +21,6 @@ import {
 } from "@/lib/tree-inventory-import/upload-preview-contract";
 import type {
   ActionResult,
-  OrchardMembershipRole,
   PlotOption,
   VarietyOption,
 } from "@/types/contracts";
@@ -28,9 +32,8 @@ type TreeInventoryImportFormAction = (
 
 type TreeInventoryImportFormProps = {
   action: TreeInventoryImportFormAction;
-  canResolveVarietyCandidates: boolean;
+  canManageImport: boolean;
   plotOptions: PlotOption[];
-  role: OrchardMembershipRole;
   varietyOptions: VarietyOption[];
 };
 
@@ -50,18 +53,33 @@ const statusLabels: Record<TreeInventoryUploadPreviewData["status"], string> = {
 
 export function TreeInventoryImportForm({
   action,
-  canResolveVarietyCandidates,
+  canManageImport,
   plotOptions,
-  role,
   varietyOptions,
 }: TreeInventoryImportFormProps) {
-  const [state, formAction] = useActionState(action, initialState);
+  const [state, formAction, isPending] = useActionState(action, initialState);
   const [selectedPlotId, setSelectedPlotId] = useState(plotOptions[0]?.id ?? "");
+  const [rejectedUploadState, setRejectedUploadState] = useState<
+    typeof initialState | null
+  >(null);
   const selectedPlot = plotOptions.find((plot) => plot.id === selectedPlotId);
   const templateHref = selectedPlotId
     ? `/trees/import/template?plot_id=${encodeURIComponent(selectedPlotId)}`
     : "";
-  const preview = state.data;
+  const oversizedUpload = rejectedUploadState === state;
+  const preview = oversizedUpload ? undefined : state.data;
+
+  function handleUploadSubmit(event: FormEvent<HTMLFormElement>) {
+    const workbook = new FormData(event.currentTarget).get("workbook");
+    const exceedsSizeLimit =
+      workbook instanceof File &&
+      workbook.size > TREE_INVENTORY_IMPORT_LIMITS.max_workbook_bytes;
+
+    if (exceedsSizeLimit) {
+      event.preventDefault();
+      setRejectedUploadState(state);
+    }
+  }
 
   return (
     <div className="grid gap-6" data-testid="tree-inventory-import-form">
@@ -115,7 +133,7 @@ export function TreeInventoryImportForm({
         ) : null}
       </Card>
 
-      <form action={formAction} className="grid gap-5">
+      <form action={formAction} className="grid gap-5" onSubmit={handleUploadSubmit}>
         <Card className="grid gap-5">
           <div className="grid gap-1">
             <CardTitle className="text-lg">Upload workbooka</CardTitle>
@@ -124,8 +142,12 @@ export function TreeInventoryImportForm({
             </CardDescription>
           </div>
           <Field
-            error={state.field_errors?.workbook}
-            hint="Dozwolony jest plik .xlsx do 5 MB."
+            error={
+              oversizedUpload
+                ? TREE_INVENTORY_WORKBOOK_SIZE_ERROR
+                : state.field_errors?.workbook
+            }
+            hint={`Dozwolony jest plik .xlsx do ${TREE_INVENTORY_WORKBOOK_SIZE_LIMIT_LABEL}.`}
             htmlFor="workbook"
             label="Workbook XLSX"
           >
@@ -148,19 +170,19 @@ export function TreeInventoryImportForm({
               className="text-sm text-[#6d7269]"
               data-testid="tree-inventory-upload-submit"
             >
-              {state.success ? "Preview gotowy" : "Oczekuje na workbook"}
+              {preview ? statusLabels[preview.status] : "Oczekuje na workbook"}
             </span>
           </div>
-          <FormMessage state={state} />
+          {oversizedUpload ? null : <FormMessage state={state} />}
         </Card>
       </form>
 
       {preview ? (
         <PreviewPanel
-          canResolveVarietyCandidates={canResolveVarietyCandidates}
+          canManageImport={canManageImport}
           formAction={formAction}
+          isPending={isPending}
           preview={preview}
-          role={role}
           varietyOptions={varietyOptions}
         />
       ) : null}
@@ -169,16 +191,16 @@ export function TreeInventoryImportForm({
 }
 
 function PreviewPanel({
-  canResolveVarietyCandidates,
+  canManageImport,
   formAction,
+  isPending,
   preview,
-  role,
   varietyOptions,
 }: {
-  canResolveVarietyCandidates: boolean;
+  canManageImport: boolean;
   formAction: TreeInventoryImportFormDispatch;
+  isPending: boolean;
   preview: TreeInventoryUploadPreviewData;
-  role: OrchardMembershipRole;
   varietyOptions: VarietyOption[];
 }) {
   const diagnostics = useMemo(
@@ -213,7 +235,7 @@ function PreviewPanel({
       </Card>
 
       <VarietyCandidatesPanel
-        canResolveVarietyCandidates={canResolveVarietyCandidates}
+        canResolveVarietyCandidates={canManageImport}
         candidates={preview.candidates}
         confirmVersion={preview.confirm_version}
         formAction={formAction}
@@ -222,7 +244,12 @@ function PreviewPanel({
       />
       <ConflictsPanel conflicts={preview.conflicts} />
 
-      <ConfirmPanel formAction={formAction} preview={preview} role={role} />
+      <ConfirmPanel
+        canManageImport={canManageImport}
+        formAction={formAction}
+        isPending={isPending}
+        preview={preview}
+      />
 
       <Card className="grid gap-4" data-testid="tree-inventory-diagnostics">
         <div className="grid gap-1">
@@ -270,19 +297,23 @@ function PreviewPanel({
 }
 
 function ConfirmPanel({
+  canManageImport,
   formAction,
+  isPending,
   preview,
-  role,
 }: {
+  canManageImport: boolean;
   formAction: TreeInventoryImportFormDispatch;
+  isPending: boolean;
   preview: TreeInventoryUploadPreviewData;
-  role: OrchardMembershipRole;
 }) {
   return (
     <Card className="grid gap-4" data-testid="tree-inventory-confirm-panel">
       <div className="grid gap-1">
         <CardTitle className="text-lg">Confirm</CardTitle>
-        <CardDescription>{buildConfirmMessage(preview, role)}</CardDescription>
+        <CardDescription>
+          {buildConfirmMessage(preview, canManageImport)}
+        </CardDescription>
       </div>
 
       {preview.confirm_result ? (
@@ -346,7 +377,7 @@ function ConfirmPanel({
         <Button
           className="w-full sm:w-auto"
           data-testid="tree-inventory-confirm-button"
-          disabled={!preview.can_confirm}
+          disabled={isPending || !preview.can_confirm}
           type="submit"
         >
           Confirm import
@@ -690,22 +721,22 @@ function ConflictsPanel({
 
 function buildConfirmMessage(
   preview: TreeInventoryUploadPreviewData,
-  role: OrchardMembershipRole,
+  canManageImport: boolean,
 ) {
   if (preview.status === "confirmed") {
     return "Import confirmed. Final report is persisted in staging audit.";
   }
 
-  if (!preview.can_confirm && role !== "owner") {
+  if (!canManageImport) {
     return "Worker moze przygotowac preview, ale nie moze confirmowac importu.";
   }
 
   if (preview.summary.unresolved_variety_candidates > 0) {
-    return "Owner musi najpierw rozstrzygnac blocking candidate groups.";
+    return "Najpierw rozstrzygnij kandydatow odmian.";
   }
 
   if (preview.can_confirm) {
-    return "Owner moze zatwierdzic import. Confirm ponownie sprawdzi DB state.";
+    return "Mozesz zatwierdzic import. Aplikacja ponownie sprawdzi dane przed zapisem.";
   }
 
   return "Confirm bedzie dostepny, gdy preview bedzie gotowy i bez blocking diagnostics.";

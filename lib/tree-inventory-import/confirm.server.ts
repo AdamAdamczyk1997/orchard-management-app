@@ -163,6 +163,14 @@ function mapConfirmError(
     };
   }
 
+  if (error.code === "22023" && message.includes("TREE_INVENTORY_PLOT_ARCHIVED")) {
+    return {
+      success: false,
+      error_code: "PLOT_ARCHIVED",
+      message: "Dzialka zostala zarchiwizowana. Przywroc ja przed zatwierdzeniem importu.",
+    };
+  }
+
   if (error.code === "22023" && message.includes("TREE_INVENTORY_CONFIRM_VERSION_STALE")) {
     return {
       success: false,

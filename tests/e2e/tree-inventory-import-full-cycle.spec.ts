@@ -122,7 +122,7 @@ test("fresh orchard can be populated from XLSX import and verified in final repo
     "Gotowy do confirm",
   );
   await expect(page.getByTestId("tree-inventory-confirm-panel")).toContainText(
-    "Owner moze zatwierdzic import",
+    "Mozesz zatwierdzic import",
   );
 
   await confirmTreeInventoryImport(page, fixture.expected.confirm.createdTrees);

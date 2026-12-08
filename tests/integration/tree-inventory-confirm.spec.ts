@@ -596,4 +596,111 @@ describe("tree inventory confirm", () => {
     expect(audit.error).toBeNull();
     expect(audit.data).toEqual([]);
   });
+
+  it("blocks archived plots before preview and rolls back a stale confirm until restore", async () => {
+    const owner = await createTestUser("tree-inventory-confirm-archived-plot");
+    createdUserIds.push(owner.user.id);
+    const ownerClient = (await signInTestUser(owner.email, owner.password)).client;
+    const orchard = await createOrchardAsUser(ownerClient, {
+      name: createTestOrchardName("tree-inventory-confirm-archived-plot"),
+      code: "TIC-ARCH",
+    });
+    const plot = await createPlotAsUser(ownerClient, {
+      orchardId: orchard.orchard_id,
+      name: "Archived confirm plot",
+    });
+    const previewInput = {
+      orchardId: orchard.orchard_id,
+      plotId: plot.id,
+      hashFill: "6",
+      positions: [
+        {
+          segmentKey: "S1",
+          sourceRow: 5,
+          rowNumber: 1,
+          position: 1,
+          species: "apple",
+          varietyStatus: "new_candidate" as const,
+          varietyName: "Archived plot candidate",
+        },
+      ],
+    };
+    const preview = await stagePreview(ownerClient, previewInput);
+    const candidateId = await firstCandidateId(ownerClient, preview.import_id ?? "");
+    const resolution = await resolveTreeInventoryVarietyCandidateForOrchard(
+      orchard.orchard_id,
+      { profile_id: owner.user.id, orchard_role: "owner", system_role: "user" },
+      {
+        import_id: preview.import_id ?? "",
+        candidate_id: candidateId,
+        resolution_action: "create_new",
+        confirm_version: preview.confirm_version,
+      },
+      ownerClient,
+    );
+    if (!resolution.success) {
+      throw new Error(resolution.message);
+    }
+
+    const archived = await ownerClient
+      .from("plots")
+      .update({ status: "archived", is_active: false })
+      .eq("id", plot.id)
+      .select("status")
+      .single();
+    expect(archived.error).toBeNull();
+    expect(archived.data?.status).toBe("archived");
+
+    const blockedPreview = await stagePreview(ownerClient, previewInput);
+    expect(blockedPreview).toMatchObject({
+      import_id: null,
+      status: "failed",
+      diagnostics: [expect.objectContaining({ code: "PLOT_ARCHIVED", severity: "error" })],
+    });
+
+    const request = {
+      import_id: preview.import_id ?? "",
+      confirm_token: preview.confirm_token ?? "",
+      confirm_version: resolution.data.confirm_version,
+    };
+    const blockedConfirm = await confirmTreeInventoryImportForOrchard(
+      orchard.orchard_id,
+      request,
+      ownerClient,
+    );
+    const [trees, varieties, audit, staged] = await Promise.all([
+      listTrees(ownerClient, orchard.orchard_id),
+      ownerClient.from("varieties").select("id").eq("orchard_id", orchard.orchard_id),
+      ownerClient.from("inventory_import_created_trees").select("id").eq("import_id", request.import_id),
+      ownerClient.from("inventory_imports").select("status").eq("id", request.import_id).single(),
+    ]);
+
+    expect(blockedConfirm).toMatchObject({ success: false, error_code: "PLOT_ARCHIVED" });
+    expect(trees).toEqual([]);
+    expect(varieties.error).toBeNull();
+    expect(varieties.data).toEqual([]);
+    expect(audit.error).toBeNull();
+    expect(audit.data).toEqual([]);
+    expect(staged.error).toBeNull();
+    expect(staged.data?.status).toBe("ready_for_owner_confirm");
+
+    const restored = await ownerClient
+      .from("plots")
+      .update({ status: "active", is_active: true })
+      .eq("id", plot.id)
+      .select("status")
+      .single();
+    expect(restored.error).toBeNull();
+    expect(restored.data?.status).toBe("active");
+
+    const retry = await confirmTreeInventoryImportForOrchard(
+      orchard.orchard_id,
+      request,
+      ownerClient,
+    );
+    expect(retry).toMatchObject({
+      success: true,
+      data: { created_trees_count: 1, created_varieties_count: 1 },
+    });
+  });
 });

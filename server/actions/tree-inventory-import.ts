@@ -12,7 +12,10 @@ import {
 import {
   type TreeInventoryDiagnostic,
 } from "@/lib/tree-inventory-import/contracts";
-import { TREE_INVENTORY_IMPORT_LIMITS } from "@/lib/tree-inventory-import/limits";
+import {
+  TREE_INVENTORY_IMPORT_LIMITS,
+  TREE_INVENTORY_WORKBOOK_SIZE_ERROR,
+} from "@/lib/tree-inventory-import/limits";
 import { normalizeTreeInventoryParsedWorkbook } from "@/lib/tree-inventory-import/normalizer";
 import { parseTreeInventoryWorkbook } from "@/lib/tree-inventory-import/parser.server";
 import { stageTreeInventoryPreviewForOrchard } from "@/lib/tree-inventory-import/preview.server";
@@ -145,13 +148,15 @@ export async function submitTreeInventoryImportPreview(
     if (preview.status === "awaiting_variety_resolution") {
       return createSuccessResult(
         data,
-        "Podglad zapisany. Wymaga rozstrzygniecia kandydatow odmian przez wlasciciela.",
+        "Podglad zapisany. Odmiany musi rozstrzygnac wlasciciel lub administrator.",
       );
     }
 
     return createSuccessResult(
       data,
-      "Podglad zapisany. Confirm pozostaje wylaczony do kolejnej fazy importu.",
+      data.can_confirm
+        ? "Podglad zapisany. Sprawdz podsumowanie i zatwierdz import."
+        : "Podglad zapisany. Import moze zatwierdzic wlasciciel lub administrator.",
     );
   } catch {
     return createErrorResult(
@@ -242,7 +247,9 @@ async function handleResolveVarietyCandidateAction(
 
     return createSuccessResult(
       data,
-      "Resolution zapisane. Preview jest gotowy do Phase 9 confirm.",
+      data.can_confirm
+        ? "Odmiany rozstrzygniete. Sprawdz podsumowanie i zatwierdz import."
+        : "Odmiany rozstrzygniete. Sprawdz status i komunikaty podgladu.",
     );
   } catch {
     return createErrorResult(
@@ -459,9 +466,7 @@ function validateWorkbookFile(
   if (value.size > TREE_INVENTORY_IMPORT_LIMITS.max_workbook_bytes) {
     return {
       valid: false,
-      message: `Plik moze miec maksymalnie ${formatBytes(
-        TREE_INVENTORY_IMPORT_LIMITS.max_workbook_bytes,
-      )}.`,
+      message: TREE_INVENTORY_WORKBOOK_SIZE_ERROR,
     };
   }
 
@@ -677,7 +682,6 @@ function asSummary(value: unknown) {
     },
   };
 }
-
 function emptySummary(): TreeInventoryUploadPreviewData["summary"] {
   return {
     total_positions: 0,
@@ -699,10 +703,4 @@ function emptySummary(): TreeInventoryUploadPreviewData["summary"] {
       returned: 0,
     },
   };
-}
-
-function formatBytes(bytes: number) {
-  const megabytes = bytes / 1024 / 1024;
-
-  return `${megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB`;
 }

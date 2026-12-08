@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getPlotTreeScaleProfileForOrchard } from "@/lib/orchard-data/trees";
+import {
+  getPlotTreeScaleProfileForOrchard,
+  listTreesForPlotInOrchard,
+} from "@/lib/orchard-data/trees";
 import {
   cleanupTestUsers,
   createOrchardAsUser,
@@ -17,7 +20,7 @@ describe("plot tree scale profile", () => {
     createdUserIds.length = 0;
   });
 
-  it("profiles more than 1000 plot trees without PostgREST truncation", async () => {
+  it("profiles and lists more than 1000 plot trees without PostgREST truncation", async () => {
     const owner = await createTestUser("plot-scale-owner");
     createdUserIds.push(owner.user.id);
 
@@ -68,11 +71,16 @@ describe("plot tree scale profile", () => {
       throw error;
     }
 
-    const profile = await getPlotTreeScaleProfileForOrchard(
-      orchard.orchard_id,
-      plot.id,
-      client,
-    );
+    const [profile, plotTrees] = await Promise.all([
+      getPlotTreeScaleProfileForOrchard(orchard.orchard_id, plot.id, client),
+      listTreesForPlotInOrchard(orchard.orchard_id, plot.id, client),
+    ]);
+
+    expect(plotTrees).toHaveLength(1005);
+    expect(plotTrees.at(-1)).toMatchObject({
+      row_number: 21,
+      position_in_row: 5,
+    });
 
     expect(profile.total_trees).toBe(1005);
     expect(profile.scale_class).toBe("large");

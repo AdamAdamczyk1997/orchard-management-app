@@ -314,6 +314,108 @@ describe("tree inventory normalizer", () => {
     );
   });
 
+  it.each([
+    { replacementCount: 2, exceedsLimit: false },
+    { replacementCount: 3, exceedsLimit: true },
+  ])("includes $replacementCount standalone replacements in the expanded position limit", ({
+    replacementCount,
+    exceedsLimit,
+  }) => {
+    const limit = TREE_INVENTORY_IMPORT_LIMITS.max_expanded_tree_positions_mvp;
+    const segmentEnd = limit - 2;
+    const replacements = Array.from({ length: replacementCount }, (_, index) =>
+      exceptionRow(5 + index, {
+        position_in_row: segmentEnd + index + 1,
+        exception_type: "replacement",
+        species: "apple",
+        variety_confidence: "unknown",
+      }),
+    );
+    const parsed = buildParsedWorkbook({
+      segments: [segmentRow(5, { to_position: segmentEnd })],
+      exceptions: [
+        ...replacements,
+        exceptionRow(5 + replacementCount, {
+          position_in_row: 1,
+          variety_confidence: "known",
+        }),
+      ],
+    });
+    const { canonical, diagnostics } = normalizeTreeInventoryParsedWorkbook(parsed);
+
+    expect(canonical.expanded_positions).toHaveLength(limit);
+    expect(canonical.expanded_positions[0]?.planned_action).toBe("skip_missing");
+    expect(canonical.expanded_positions.at(-1)).toMatchObject({
+      location: { position_in_row: limit },
+      planned_action: "create_tree",
+      tree: { species: "apple" },
+    });
+
+    if (exceedsLimit) {
+      expect(diagnostics).toEqual([
+        expect.objectContaining({
+          code: "IMPORT_LIMIT_EXCEEDED",
+          severity: "error",
+          source: expect.objectContaining({
+            sheet: "WYJATKI",
+            row_number: 7,
+            column: "position_in_row",
+          }),
+          entity_refs: expect.objectContaining({ position_in_row: limit + 1 }),
+        }),
+      ]);
+    } else {
+      expect(diagnostics).toEqual([]);
+    }
+  });
+
+  it("requires a species for a replacement outside a planting segment", () => {
+    const parsed = buildParsedWorkbook({
+      exceptions: [exceptionRow(5, {
+        exception_type: "replacement",
+        species: " ",
+        variety_confidence: "unknown",
+      })],
+    });
+    const { diagnostics } = normalizeTreeInventoryParsedWorkbook(parsed);
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "INVALID_REQUIRED_VALUE",
+        severity: "error",
+        source: expect.objectContaining({
+          sheet: "WYJATKI",
+          row_number: 5,
+          column: "species",
+        }),
+      }),
+    ]);
+  });
+
+  it("requires a species for a planting segment even when the variety is unknown", () => {
+    const parsed = buildParsedWorkbook({
+      segments: [segmentRow(5, {
+        species: null,
+        variety_id: null,
+        variety_name: null,
+        variety_confidence: "unknown",
+      })],
+    });
+    const { diagnostics } = normalizeTreeInventoryParsedWorkbook(parsed);
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "INVALID_REQUIRED_VALUE",
+        severity: "error",
+        source: expect.objectContaining({
+          sheet: "NASADZENIA",
+          row_number: 5,
+          column: "species",
+        }),
+      }),
+    ]);
+  });
+
   it("normalizes the accepted MVP limit within the Phase 5 performance smoke", () => {
     const parsed = buildParsedWorkbook({
       segments: [

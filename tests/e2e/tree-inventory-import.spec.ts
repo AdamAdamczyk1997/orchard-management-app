@@ -60,7 +60,7 @@ test("owner downloads template, uploads a valid one-row workbook and confirms im
     "Known varieties",
   );
   await expect(page.getByTestId("tree-inventory-confirm-panel")).toContainText(
-    "Owner moze zatwierdzic import",
+    "Mozesz zatwierdzic import",
   );
   await confirmTreeInventoryImport(page, 1);
   await expectTreesForPlot(page, plotName, "Pokazano 1-1 z 1 drzew", [
@@ -113,7 +113,7 @@ test("owner on empty orchard sees grouped new variety candidates", async ({
     "2 planned trees",
   );
   await expect(page.getByTestId("tree-inventory-confirm-panel")).toContainText(
-    "rozstrzygnac blocking candidate groups",
+    "Najpierw rozstrzygnij kandydatow odmian",
   );
   await expect(page.getByTestId("tree-inventory-confirm-button")).toBeDisabled();
 });
@@ -214,7 +214,7 @@ test("owner resolves first-import empty-orchard variety candidates before confir
     "Gotowy do confirm",
   );
   await expect(page.getByTestId("tree-inventory-confirm-panel")).toContainText(
-    "Owner moze zatwierdzic import",
+    "Mozesz zatwierdzic import",
   );
   await confirmTreeInventoryImport(page, 4);
   await expect(page.getByTestId("tree-inventory-confirm-report")).toContainText(

@@ -41,17 +41,16 @@ export default async function TreeInventoryImportPage() {
         <CardTitle>{context.orchard.name}</CardTitle>
         <CardDescription>
           Pobierz szablon dla jednej dzialki, wgraj uzupelniony workbook i sprawdz
-          podglad przed pozniejszym zatwierdzeniem przez wlasciciela.
+          podglad przed zatwierdzeniem przez wlasciciela lub administratora.
         </CardDescription>
       </Card>
       <TreeInventoryImportForm
         action={submitTreeInventoryImportPreview}
-        canResolveVarietyCandidates={
+        canManageImport={
           context.membership.role === "owner" ||
           context.profile?.system_role === "super_admin"
         }
         plotOptions={rowPlotOptions}
-        role={context.membership.role}
         varietyOptions={varietyOptions}
       />
     </div>

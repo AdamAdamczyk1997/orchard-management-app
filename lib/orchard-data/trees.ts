@@ -331,8 +331,33 @@ export async function listTreePageForOrchard(
 export async function listTreesForPlotInOrchard(
   orchardId: string,
   plotId: string,
+  supabaseClient?: QueryClient,
 ) {
-  return listTreesForOrchard(orchardId, { plot_id: plotId });
+  const supabase = await resolveSupabaseClient(supabaseClient);
+  const rows: TreeQueryRow[] = [];
+
+  while (true) {
+    const from = rows.length;
+    const { data, error } = await supabase
+      .from("trees")
+      .select(treeSelect)
+      .eq("orchard_id", orchardId)
+      .eq("plot_id", plotId)
+      .order("id", { ascending: true })
+      .range(from, from + PLOT_TREE_SCALE_PAGE_SIZE - 1);
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data?.length) {
+      break;
+    }
+
+    rows.push(...(data as TreeQueryRow[]));
+  }
+
+  return rows.map(mapTreeRowToSummary).sort(sortTrees);
 }
 
 export async function getPlotTreeScaleProfileForOrchard(

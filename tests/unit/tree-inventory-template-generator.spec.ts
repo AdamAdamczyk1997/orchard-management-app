@@ -195,6 +195,12 @@ describe("tree inventory template generator", () => {
     expect(exceptions?.getCell(TREE_INVENTORY_HUMAN_HEADER_ROW, 5).value).toBe(
       "Rzad *",
     );
+    expect(
+      exceptions?.getCell(
+        TREE_INVENTORY_HUMAN_HEADER_ROW,
+        TREE_INVENTORY_EXCEPTION_FIELDS.indexOf("variety_confidence") + 1,
+      ).value,
+    ).toBe("Pewnosc odmiany *");
     expect(segments?.rowCount).toBeLessThan(20);
     expect(exceptions?.rowCount).toBeLessThan(20);
   });

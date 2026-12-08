@@ -11,6 +11,7 @@ import {
   type TreeInventoryTreeDefaults,
   type TreeInventoryVarietyConfidence,
 } from "@/lib/tree-inventory-import/contracts";
+import { TREE_INVENTORY_IMPORT_LIMITS } from "@/lib/tree-inventory-import/limits";
 import type { PlotLayoutType, TreeConditionStatus } from "@/types/contracts";
 import {
   cleanupTestUsers,
@@ -477,6 +478,79 @@ describe("tree inventory preview staging", () => {
     expect(treesAfterPreview.data).toHaveLength(2);
   });
 
+  it("finds active conflicts and inactive context past the first page of existing trees", async () => {
+    const owner = await createTestUser("tree-inventory-preview-paged-trees");
+    createdUserIds.push(owner.user.id);
+    const ownerClient = (await signInTestUser(owner.email, owner.password)).client;
+    const orchard = await createOrchardAsUser(ownerClient, {
+      name: createTestOrchardName("tree-inventory-preview-paged-trees"),
+      code: "TIP-PAGE",
+    });
+    const plot = await createPlotAsUser(ownerClient, {
+      orchardId: orchard.orchard_id,
+      name: "Paged preview plot",
+    });
+    const activePosition = 1_001;
+    const inactivePosition = 1_002;
+    const existingTrees = Array.from({ length: inactivePosition }, (_, index) => {
+      const position = index + 1;
+      const isActive = position !== inactivePosition;
+
+      return {
+        id: `${plot.id.slice(0, 24)}${position.toString(16).padStart(12, "0")}`,
+        orchard_id: orchard.orchard_id,
+        plot_id: plot.id,
+        species: "apple",
+        row_number: 1,
+        position_in_row: position,
+        condition_status: isActive ? "good" : "removed",
+        is_active: isActive,
+      };
+    });
+    const { error } = await ownerClient.from("trees").insert(existingTrees);
+    expect(error).toBeNull();
+
+    const canonical = buildCanonical({
+      orchardId: orchard.orchard_id,
+      plotId: plot.id,
+      segments: [
+        {
+          segmentKey: "S1",
+          sourceRow: 5,
+          rowNumber: 1,
+          fromPosition: activePosition,
+          toPosition: inactivePosition,
+        },
+      ],
+    });
+    const result = await stageTreeInventoryPreviewForOrchard(
+      orchard.orchard_id,
+      { canonical },
+      ownerClient,
+    );
+    const { data: positions, error: positionsError } = await ownerClient
+      .from("inventory_import_positions")
+      .select("position_in_row, planned_action, existing_tree_id")
+      .eq("import_id", result.import_id ?? "")
+      .order("position_in_row", { ascending: true });
+
+    expect(result.status).toBe("validated");
+    expect(result.summary).toMatchObject({ active_conflicts: 1, inactive_contexts: 1 });
+    expect(positionsError).toBeNull();
+    expect(positions).toEqual([
+      {
+        position_in_row: activePosition,
+        planned_action: "blocked_conflict",
+        existing_tree_id: existingTrees[activePosition - 1].id,
+      },
+      {
+        position_in_row: inactivePosition,
+        planned_action: "create_tree",
+        existing_tree_id: existingTrees[inactivePosition - 1].id,
+      },
+    ]);
+  });
+
   it("rejects unsupported layouts, foreign plots and active orchard changes", async () => {
     const ownerA = await createTestUser("tree-inventory-preview-owner-a");
     const ownerB = await createTestUser("tree-inventory-preview-owner-b");
@@ -585,6 +659,89 @@ describe("tree inventory preview staging", () => {
         expect.objectContaining({ code: "UNTRUSTED_CONTEXT", severity: "error" }),
       ]),
     );
+  });
+
+  it("keeps normalization and database errors visible and blocking beyond the diagnostics cap", async () => {
+    const owner = await createTestUser("tree-inventory-preview-diagnostics-cap");
+    createdUserIds.push(owner.user.id);
+    const ownerClient = (await signInTestUser(owner.email, owner.password)).client;
+    const orchard = await createOrchardAsUser(ownerClient, {
+      name: createTestOrchardName("tree-inventory-preview-diagnostics-cap"),
+      code: "TIP-CAP",
+    });
+    const plot = await createPlotAsUser(ownerClient, {
+      orchardId: orchard.orchard_id,
+      name: "Diagnostics cap plot",
+    });
+    await createTreeAsUser(ownerClient, {
+      orchardId: orchard.orchard_id,
+      plotId: plot.id,
+      species: "apple",
+      rowNumber: 1,
+      positionInRow: 1,
+    });
+    const limit = TREE_INVENTORY_IMPORT_LIMITS.max_diagnostics_returned;
+    const warnings: TreeInventoryDiagnostic[] = Array.from({ length: limit }, () => ({
+      code: "ROW_POSITION_GAP",
+      severity: "warning",
+      message: "Import row has a gap between described positions.",
+    }));
+    const canonical = buildCanonical({
+      orchardId: orchard.orchard_id,
+      plotId: plot.id,
+      segments: [
+        {
+          segmentKey: "S1",
+          sourceRow: 5,
+          rowNumber: 1,
+          fromPosition: 1,
+          toPosition: 1,
+        },
+      ],
+      diagnostics: warnings,
+    });
+    const normalizationError: TreeInventoryDiagnostic = {
+      code: "IMPORT_LIMIT_EXCEEDED",
+      severity: "error",
+      message: "Import exceeds the maximum number of expanded positions.",
+    };
+
+    const failed = await stageTreeInventoryPreviewForOrchard(
+      orchard.orchard_id,
+      { canonical: { ...canonical, diagnostics: [...warnings, normalizationError] } },
+      ownerClient,
+    );
+    const staged = await stageTreeInventoryPreviewForOrchard(
+      orchard.orchard_id,
+      { canonical },
+      ownerClient,
+    );
+    const stored = await ownerClient
+      .from("inventory_imports")
+      .select("status, summary_json, diagnostics_json")
+      .eq("id", staged.import_id ?? "")
+      .single();
+    const expectedCounts = { errors: 1, warnings: limit, info: 0, returned: limit };
+
+    expect(failed.status).toBe("failed");
+    expect(failed.import_id).toBeNull();
+    expect(failed.summary.diagnostics).toEqual(expectedCounts);
+    expect(failed.diagnostics).toHaveLength(limit);
+    expect(failed.diagnostics[0]).toEqual(normalizationError);
+    expect(staged.status).toBe("validated");
+    expect(staged.import_id).toBeTruthy();
+    expect(staged.summary.diagnostics).toEqual(expectedCounts);
+    expect(staged.diagnostics).toHaveLength(limit);
+    expect(staged.diagnostics[0]).toMatchObject({
+      code: "TREE_LOCATION_CONFLICT",
+      severity: "error",
+    });
+    expect(stored.error).toBeNull();
+    expect(stored.data).toMatchObject({
+      status: "validated",
+      summary_json: { diagnostics: expectedCounts },
+      diagnostics_json: staged.diagnostics,
+    });
   });
 
   it("rejects stale hidden variety IDs and species mismatches without trusting workbook IDs", async () => {
